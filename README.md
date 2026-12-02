@@ -61,7 +61,7 @@ BotFather: **Bot Settings → Threaded mode → Enable**. Leave **Disallow users
 - `/fork [name]` creates a DSH session fork in a new Telegram topic; without a name it uses the previous title plus the branch number.
 - The session picker also has **🔀 Continue in Telegram fork**; automatic fork topics end with `(N)`.
 - **▶️ Continue in Telegram** from All opens a fresh topic for the session. From inside a topic it continues in that topic. The previous topic stays in Telegram and can be deleted manually; reusing it from All is unsafe because Telegram can keep accepting messages for a topic deleted in the client.
-- English and Russian bot messages.
+- English, Russian and Chinese bot messages.
 - Bot token stays in the DSH credential store.
 
 ## Requirements
@@ -112,12 +112,19 @@ Restart `dsh web` after installing or updating the plugin. Then open **Settings 
 | `userNames` | Names for Telegram user ids (or group chat ids) in session titles, such as `{ "123456789": "Alex" }` |
 | `userNamesFile` | JSON file with more such names, re-read when it changes; `userNames` wins |
 | `userNamesKey` | Key of the id → name object inside `userNamesFile`; empty means the whole file is the map |
-| Bot language | `en` (default) or `ru` |
+| Bot language | `en` (default), `ru` or `zh` |
 | Enable bot | Start or pause Telegram polling |
 
 The voice fields, the name fields, `timeZone`, `controlChat` and `busyMessages` have no controls on the settings page yet; set them in the profile's `cordis.patch.yml` under the `telegram-bot` row's `config`.
 
 The token field only reports whether a token is configured. A token supplied through the environment cannot be overwritten from the page.
+
+### Language
+
+- **Bot language** (Settings → Telegram, `language` in the config) picks the language of every Telegram message, button and the command menu: `en`, `ru` or `zh`. It belongs to the profile, so it applies to the whole bot.
+- **The settings page** follows the DSH interface language (Settings → General → Language). With the interface in 中文 the page uses its own Chinese dictionary. `zh` is a built-in DSH client locale, so the plugin registers a dictionary instead of adding a language pack.
+- Telegram picks the command menu by the client's own language: when the bot language is `zh` (or `ru`), that menu is published next to the default one, and the other language's menu is removed.
+- A string without a Chinese or Russian translation falls back to English, so a profile keeps working across upstream updates.
 
 ## First run
 
