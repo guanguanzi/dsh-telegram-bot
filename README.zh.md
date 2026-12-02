@@ -58,6 +58,8 @@ npx @deepseek-ai/dsh plugin --profile web add /absolute/path/to/dsh-telegram-bot
 - 包名改为 `@guanguanzi/dsh-telegram-bot-zh`，版本从 `0.19.0-zh.1` 起；`row id`、设置命名空间
   `NS`、`tokenRef` 都还是 `telegram-bot` / `TELEGRAM_BOT_TOKEN`，所以已有的 token 和配置可以直接沿用。
 
+实现细节、翻译约定、验收记录和上游合并注意事项见 [docs/zh-localization.md](docs/zh-localization.md)。
+
 ## 已知限制
 
 - **本汉化版和上游版二选一**：同一个 bot token 不能被两个插件同时轮询，会互相抢 `getUpdates`。
