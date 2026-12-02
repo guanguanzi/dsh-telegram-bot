@@ -1,7 +1,7 @@
 {
-  "name": "@soffits/dsh-telegram-bot",
-  "version": "0.18.1",
-  "description": "Telegram sessions, topics, model controls and approvals for DeepSeek Harness.",
+  "name": "@guanguanzi/dsh-telegram-bot-zh",
+  "version": "0.19.0-zh.1",
+  "description": "Telegram 会话、主题、模型控制与审批，中文汉化版（Chinese localization of @soffits/dsh-telegram-bot for DeepSeek Harness）",
   "type": "module",
   "main": "./index.js",
   "bin": {
@@ -23,6 +23,7 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
+    "README.zh.md",
     "CREDITS.md",
     "docs",
     "src",
@@ -59,16 +60,19 @@
     "deepseek-harness",
     "dsh",
     "telegram",
-    "bot"
+    "bot",
+    "chinese",
+    "zh-cn",
+    "localization"
   ],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/soffits/dsh-telegram-bot.git"
+    "url": "git+https://github.com/guanguanzi/dsh-telegram-bot.git"
   },
-  "homepage": "https://github.com/soffits/dsh-telegram-bot#readme",
+  "homepage": "https://github.com/guanguanzi/dsh-telegram-bot#readme",
   "bugs": {
-    "url": "https://github.com/soffits/dsh-telegram-bot/issues"
+    "url": "https://github.com/guanguanzi/dsh-telegram-bot/issues"
   },
   "publishConfig": {
     "access": "public"

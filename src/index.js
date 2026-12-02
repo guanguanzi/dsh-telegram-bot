@@ -1,4 +1,4 @@
-/** Public host entry point for @soffits/dsh-telegram-bot. */
+/** Public host entry point for @guanguanzi/dsh-telegram-bot-zh. */
 export { apply } from './app.js'
 export { Config } from './config.js'
 export { name } from './constants.js'

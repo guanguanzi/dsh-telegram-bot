@@ -1,5 +1,16 @@
 # Maintaining this fork
 
+## 中文汉化说明（本分支）
+
+本分支在 `0.18.1` 之上做中文汉化，功能与上游一致：
+
+- `src/app.js` 的 `tr(en, ru, zh)` 多一个中文参数，`botLanguage()` 认 `en` / `ru` / `zh`；新增文案没有中文参数时自动回退英文。
+- 新增中文文案直接加在第三参数上，模板字符串里的 `${...}`、`<code>`、`<b>` 等标签必须原样保留。
+- 命令菜单在 `src/constants.js` 的 `BOT_COMMANDS_ZH`，命令名不翻译。
+- 设置页文案在 `src/client.js` 的 `zh` 字典，键必须与 `en`、`ru` 完全一致；改完执行 `cp src/client.js client.js && cmp src/client.js client.js`。
+- `zh` 是 DSH 客户端内置语言，注册字典即可，不要再 `addLanguage({ id: 'zh' })`。
+- 合并上游时先解决 `src/app.js` 的 `tr()` 冲突，再跑 `npm test`（含 `test/zh.test.js`）。
+
 This repository is a maintained fork of [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot). It adds:
 
 - `/new`: a fresh session in the same topic and workspace.

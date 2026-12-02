@@ -1,5 +1,9 @@
 # dsh-telegram-bot
 
+> **中文汉化版 / Chinese localization fork** of [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot) (MIT).
+> The bot's Telegram messages, its command menu and the Web settings page speak Chinese; see [README.zh.md](README.zh.md).
+> Install this fork: `npx @deepseek-ai/dsh plugin --profile web add github:guanguanzi/dsh-telegram-bot#<commit>`.
+
 > This is a maintained fork of [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot) with `/new`, user-created topics with a workspace picker, two-way sync, sending into topics by thread id, and reply, quote and forward context. See [MAINTAINING.md](MAINTAINING.md) for what differs and how upstream changes are merged in.
 
 Telegram client for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It connects a DSH profile to a Telegram bot and keeps the same DSH sessions available in both interfaces.
@@ -61,7 +65,7 @@ BotFather: **Bot Settings → Threaded mode → Enable**. Leave **Disallow users
 - `/fork [name]` creates a DSH session fork in a new Telegram topic; without a name it uses the previous title plus the branch number.
 - The session picker also has **🔀 Continue in Telegram fork**; automatic fork topics end with `(N)`.
 - **▶️ Continue in Telegram** from All opens a fresh topic for the session. From inside a topic it continues in that topic. The previous topic stays in Telegram and can be deleted manually; reusing it from All is unsafe because Telegram can keep accepting messages for a topic deleted in the client.
-- English and Russian bot messages.
+- English, Russian and Chinese bot messages.
 - Bot token stays in the DSH credential store.
 
 ## Requirements
@@ -72,10 +76,10 @@ BotFather: **Bot Settings → Threaded mode → Enable**. Leave **Disallow users
 
 ## Install
 
-From npm:
+From this fork on GitHub (the Chinese localization; pin a commit for a stable install):
 
 ```bash
-npx @deepseek-ai/dsh plugin --profile web add @soffits/dsh-telegram-bot@latest
+npx @deepseek-ai/dsh plugin --profile web add github:guanguanzi/dsh-telegram-bot#<commit>
 ```
 
 From a clone of this repository:
@@ -84,7 +88,25 @@ From a clone of this repository:
 npx @deepseek-ai/dsh plugin --profile web add .
 ```
 
-The unscoped `dsh-telegram-bot` package on npm is the upstream release without this fork's features.
+From npm, the upstream fork without the Chinese localization:
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web add @soffits/dsh-telegram-bot@latest
+```
+
+The unscoped `dsh-telegram-bot` package on npm is the upstream release without these features.
+This localization fork is not published to npm.
+
+### Language
+
+- **Bot language** (Settings → Telegram) picks the language of every Telegram message and of the
+  command menu: English (`en`), Russian (`ru`) or Chinese (`zh`). It is stored per profile, so it
+  applies to the whole bot.
+- **The settings page** follows the DSH interface language (Settings → General → Language). With
+  the interface in 中文 the page uses its Chinese dictionary; the two settings are independent.
+- Telegram picks the command menu by the client's own language: when the bot language is `zh`,
+  the `zh` menu is published next to the default one, exactly as `ru` already worked.
+- Terminology follows the DSH Chinese UI (会话, 主题, 工作区, 审批, 智能体, 子代理, 目标).
 
 Restart `dsh web` after installing or updating the plugin. Then open **Settings → Telegram**.
 
@@ -112,7 +134,7 @@ Restart `dsh web` after installing or updating the plugin. Then open **Settings 
 | `userNames` | Names for Telegram user ids (or group chat ids) in session titles, such as `{ "123456789": "Alex" }` |
 | `userNamesFile` | JSON file with more such names, re-read when it changes; `userNames` wins |
 | `userNamesKey` | Key of the id → name object inside `userNamesFile`; empty means the whole file is the map |
-| Bot language | `en` (default) or `ru` |
+| Bot language | `en` (default), `ru` or `zh` |
 | Enable bot | Start or pause Telegram polling |
 
 The voice fields, the name fields, `timeZone`, `controlChat` and `busyMessages` have no controls on the settings page yet; set them in the profile's `cordis.patch.yml` under the `telegram-bot` row's `config`.
@@ -236,7 +258,7 @@ Every member but `name` is optional. Extensions run in the order they were added
 - `liveDrafts(chatId)` returning `false` keeps a chat to finished messages: no growing draft of the answer, no "Generating" or "Thinking" placeholders, no tool or subagent cards, just "typing…" and the answer, sent whole as one message instead of being split at Telegram's length limit (the outbound extension decides how a long one goes out). One that throws counts as `false`.
 - `commands` adds slash commands to the menu and the `/help` line; `run(args, context)` gets the words after the command and the context with `chat` and `message`. Names the bot uses itself are refused.
 
-`context` carries `chatId`, `threadId`, `botId`, `language` (`en` or `ru`), `signal`, `person` (the name session titles use), `target` (the topic fields for a request into this topic) and four functions: `send(request)` sends a request as it is, past the outbound extensions; `reply(text)` sends plain text into the topic the usual way, outbound extensions included; `note(text, summary)` records a note in the topic's session; `download(fileId)` returns a file's bytes.
+`context` carries `chatId`, `threadId`, `botId`, `language` (`en`, `ru` or `zh`), `signal`, `person` (the name session titles use), `target` (the topic fields for a request into this topic) and four functions: `send(request)` sends a request as it is, past the outbound extensions; `reply(text)` sends plain text into the topic the usual way, outbound extensions included; `note(text, summary)` records a note in the topic's session; `download(fileId)` returns a file's bytes.
 
 To test an extension against the real bridge, `@soffits/dsh-telegram-bot/testing` exports `start(config)`, which runs the plugin against a fake Host and a fake Bot API (`run.host.provided.telegramTopics`, `run.telegram.push(message)`, `run.telegram.calls`). It points `DSH_HOME` at a temporary directory, so import it first.
 
