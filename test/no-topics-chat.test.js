@@ -28,6 +28,14 @@ function lastKeyboard(telegram) {
   return (call?.body.reply_markup?.inline_keyboard ?? []).flat()
 }
 
+/** The inline keyboard of the last send or edit that carried one. */
+function lastAnyKeyboard(telegram) {
+  const call = telegram.calls
+    .filter((entry) => (entry.method === 'sendMessage' || entry.method === 'editMessageText') && entry.body.reply_markup !== undefined)
+    .at(-1)
+  return (call?.body.reply_markup?.inline_keyboard ?? []).flat()
+}
+
 /** Whether an agent received a prompt containing this text. */
 function received(agent, text) {
   return (agent?.received ?? []).some((message) => (message.content ?? [])
@@ -169,6 +177,93 @@ test('without groupQuiet a group still shows reasoning', async () => {
     run.telegram.push({ chat: GROUP, text: 'hello' })
     await wait(300)
     assert.ok(sentTexts(run.telegram).some((text) => text.includes('💭')), 'the switch turns the group preview back on')
+  } finally {
+    run.stop()
+  }
+})
+
+test('the session picker offers a mode after the workspace choice', async () => {
+  const presets = [
+    { id: 'standard', name: 'Standard', order: 1 },
+    { id: 'group-chat', name: '嗨哥们', order: 20 },
+  ]
+  const run = await start(
+    { language: 'en', allowedChats: [String(GROUP.id)], groupPreset: 'group-chat', agentPreset: 'standard' },
+    {},
+    ({ host }) => {
+      host.ctx.provide('agentPresets', {
+        list: async () => presets,
+        mount: async () => ({}),
+      })
+    },
+  )
+  try {
+    run.telegram.push({ chat: GROUP, text: 'hello' })
+    await wait(300)
+    run.telegram.pushCallback(undefined, 'tw:workspace-default', 1, { id: 42 }, GROUP)
+    await wait(250)
+    const modeButton = lastAnyKeyboard(run.telegram).find((button) => button.callback_data.startsWith('tm:'))
+    assert.ok(modeButton !== undefined, 'the session picker has a mode row')
+    assert.match(modeButton.text, /Session mode/)
+
+    run.telegram.pushCallback(undefined, modeButton.callback_data, 1, { id: 42 }, GROUP)
+    await wait(250)
+    const choice = lastAnyKeyboard(run.telegram).find((button) => button.callback_data.endsWith(':standard'))
+    assert.ok(choice !== undefined, 'the mode picker lists Standard')
+
+    run.telegram.pushCallback(undefined, choice.callback_data, 1, { id: 42 }, GROUP)
+    await wait(250)
+    const chosenRow = lastAnyKeyboard(run.telegram).find((button) => button.callback_data.startsWith('tm:'))
+    assert.match(chosenRow.text, /Standard/, 'the picker shows the chosen mode')
+
+    run.telegram.pushCallback(undefined, 'tn:workspace-default', 1, { id: 42 }, GROUP)
+    await wait(400)
+    assert.equal(run.host.created.at(-1)?.agentPreset, 'standard', 'the new session uses the chosen mode')
+  } finally {
+    run.stop()
+  }
+})
+
+test('the session menu sets the mode used by the next /new', async () => {
+  const presets = [
+    { id: 'standard', name: 'Standard', order: 1 },
+    { id: 'group-chat', name: '嗨哥们', order: 20 },
+  ]
+  const initialState = {
+    sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },
+    threads: { [`${GROUP.id}:0`]: 'session-chat' },
+  }
+  const run = await start(
+    { language: 'en', allowedChats: [String(GROUP.id)], groupPreset: 'group-chat', agentPreset: 'standard' },
+    initialState,
+    ({ host }) => {
+      host.ctx.provide('agentPresets', {
+        list: async () => presets,
+        mount: async () => ({}),
+      })
+    },
+  )
+  try {
+    run.host.makeAgent('session-chat', '/tmp/notes')
+    run.telegram.push({ chat: GROUP, text: '/menu' })
+    await wait(300)
+    const menuButton = lastAnyKeyboard(run.telegram).find((button) => button.callback_data === 'tpm:')
+    assert.ok(menuButton !== undefined, 'the session menu offers the new-session mode')
+    assert.match(menuButton.text, /嗨哥们/, 'the menu shows the current default')
+
+    run.telegram.pushCallback(undefined, 'tpm:', 1, { id: 42 }, GROUP)
+    await wait(250)
+    const choice = lastAnyKeyboard(run.telegram).find((button) => button.callback_data === 'tpp:standard')
+    assert.ok(choice !== undefined, 'the mode picker lists Standard')
+
+    run.telegram.pushCallback(undefined, 'tpp:standard', 1, { id: 42 }, GROUP)
+    await wait(250)
+    const updated = lastAnyKeyboard(run.telegram).find((button) => button.callback_data === 'tpm:')
+    assert.match(updated.text, /Standard/, 'the menu shows the chosen mode')
+
+    run.telegram.push({ chat: GROUP, text: '/new' })
+    await wait(400)
+    assert.equal(run.host.created.at(-1)?.agentPreset, 'standard', '/new uses the chosen mode')
   } finally {
     run.stop()
   }

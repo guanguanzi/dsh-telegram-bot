@@ -2172,9 +2172,10 @@ export function apply(ctx, config) {
    * @param agentCtx - unpublished agent scope.
    * @param agent - unpublished agent.
    * @param chat - chat bridge state.
+   * @param presetOverride - mode chosen for a new session, when the picker was used.
    */
-  async function setupAgent(agentCtx, agent, chat) {
-    const preset = presetOf(chat)
+  async function setupAgent(agentCtx, agent, chat, presetOverride) {
+    const preset = typeof presetOverride === 'string' && presetOverride.length > 0 ? presetOverride : presetOf(chat)
     const presets = ctx.get('agentPresets')
     if (preset !== undefined && presets !== undefined) {
       try {
@@ -2290,7 +2291,8 @@ export function apply(ctx, config) {
     const agents = ctx.get('agents')
     if (agents === undefined) throw new Error('dsh-agent is not mounted in this profile')
     const controller = controllerOf(ctx)
-    const setup = (agentCtx, agent) => setupAgent(agentCtx, agent, chat)
+    const preset = typeof options.preset === 'string' && options.preset.length > 0 ? options.preset : presetOf(chat)
+    const setup = (agentCtx, agent) => setupAgent(agentCtx, agent, chat, preset)
     const targetCwd = chat.cwd
       ?? (typeof chat.sessionId === 'string' ? state.sessions[chat.sessionId]?.cwd : undefined)
       ?? cwdOf()
@@ -2322,7 +2324,7 @@ export function apply(ctx, config) {
       }
     }
 
-    const agent = await createSession(ctx, { cwd: targetCwd, preset: presetOf(chat), setup, agentOptions: defaultAgentOptions(), warn })
+    const agent = await createSession(ctx, { cwd: targetCwd, preset, setup, agentOptions: defaultAgentOptions(), warn })
     const sessionId = agent.session?.id ?? agent.id
     await startModel(agent, options.model)
     await claimForTopic(agent, chat)
@@ -3505,10 +3507,12 @@ export function apply(ctx, config) {
     const current = await currentModel(chat)
     const permission = currentPermission(chat)
     const context = await contextSummary(chat)
+    const presets = await agentPresetChoices()
+    const nextPreset = chat.pendingPreset ?? presetOf(chat)
     const contextLabel = context.used === undefined
       ? formatTokens(context.windowSize)
       : `${formatTokens(context.used)}/${formatTokens(context.windowSize)}`
-    return [
+    const rows = [
       [
         { text: `🤖 ${modelName(catalog, current)}`, callback_data: 'o:model' },
         { text: `🧠 ${tr('Effort', 'Усилие', '推理强度')}: ${effortName(catalog, current, defaultEffortLabel())}`, callback_data: 'o:effort' },
@@ -3518,6 +3522,12 @@ export function apply(ctx, config) {
         { text: `📚 ${tr('Context', 'Контекст', '上下文')}: ${contextLabel}`, callback_data: 'o:context' },
       ],
     ]
+    if (presets.length > 0) {
+      rows.push([
+        { text: `🎛 ${tr('New session mode', 'Режим новой сессии', '新会话模式')}: ${shortLabel(presetLabelOf(presets, nextPreset), 28)}`, callback_data: 'tpm:' },
+      ])
+    }
+    return rows
   }
 
   /**
@@ -5102,6 +5112,22 @@ export function apply(ctx, config) {
         await sendMenu(chat.id, threadId, chatState, signal, query.message.message_id)
         return
       }
+      if (prefix === 'tpm') {
+        const chatState = await chatFor(chat.id, threadId)
+        await showPendingPresetPicker(chatState, signal, query.message.message_id)
+        return
+      }
+      if (prefix === 'tpp') {
+        const chatState = await chatFor(chat.id, threadId)
+        const presets = await agentPresetChoices()
+        if (!presets.some((preset) => preset.id === ref)) {
+          await send(chat.id, tr('That session mode is not available.', 'Этот режим сессии недоступен.', '这个会话模式不可用。'), signal, threadId)
+          return
+        }
+        chatState.pendingPreset = ref
+        await sendMenu(chat.id, threadId, chatState, signal, query.message.message_id)
+        return
+      }
       if (prefix === 'pp' || prefix === 'mp') {
         const chatState = await chatFor(chat.id, threadId)
         if (typeof chatState.sessionId !== 'string') {
@@ -5156,7 +5182,7 @@ export function apply(ctx, config) {
         await sendMenu(chat.id, threadId, chatState, signal, query.message.message_id)
         return
       }
-      if (prefix === 'tw' || prefix === 'tr' || prefix === 'tn' || prefix === 'tb') {
+      if (prefix === 'tw' || prefix === 'tr' || prefix === 'tn' || prefix === 'tb' || prefix === 'tm' || prefix === 'tp') {
         const chatState = await chatFor(chat.id, threadId)
         chatState.hasTopics = chatSupportsTopics(chat)
         // The workspace/session picker fills one conversation slot: a topic,
@@ -5172,6 +5198,27 @@ export function apply(ctx, config) {
         }
         if (prefix === 'tb') {
           await bindTopic(chatState, { sessionId: ref }, signal, query.message.message_id)
+          return
+        }
+        if (prefix === 'tm' || prefix === 'tp') {
+          const [code, presetId] = prefix === 'tp' ? ref.split(':') : [ref, undefined]
+          const workspaceRef = workspaceFromCode(code)
+          const workspace = ctx.get('workspaceRegistry')?.get(workspaceRef)
+          if (typeof workspace?.path !== 'string' || workspace.path.length === 0) {
+            await send(chat.id, tr('Workspace not found. Send /workspace again.', 'Workspace не найден. Отправь /workspace снова.', '找不到工作区，请重新发送 /workspace。'), signal, threadId)
+            return
+          }
+          if (prefix === 'tm') {
+            await showPresetPicker(chatState, workspace.id, signal, query.message.message_id)
+            return
+          }
+          const presets = await agentPresetChoices()
+          if (presetId === undefined || presetId.length === 0 || !presets.some((preset) => preset.id === presetId)) {
+            await send(chat.id, tr('That session mode is not available.', 'Этот режим сессии недоступен.', '这个会话模式不可用。'), signal, threadId)
+            return
+          }
+          chatState.pendingPreset = presetId
+          await showTopicSessionPicker(chatState, workspace, signal, query.message.message_id)
           return
         }
         const workspace = ctx.get('workspaceRegistry')?.get(ref)
@@ -5435,7 +5482,7 @@ export function apply(ctx, config) {
     const previousId = releaseTopic(chatState, true)
     chatState.cwd = cwd
     await persistState()
-    await ensureAgent(chatState, { model })
+    await ensureAgent(chatState, { model, preset: chatState.pendingPreset })
     const record = state.sessions[chatState.sessionId]
     if (record !== undefined && typeof title === 'string' && title.length > 0) {
       record.title = title
@@ -5481,6 +5528,87 @@ export function apply(ctx, config) {
   }
 
   /**
+   * Presets this deployment can mount, in roster order. Broken declarations
+   * are left out: they cannot compose a session.
+   * @returns the available presets.
+   */
+  async function agentPresetChoices() {
+    const service = ctx.get('agentPresets')
+    if (service === undefined) return []
+    try {
+      const presets = await service.list()
+      return [...presets]
+        .filter((preset) => preset.broken === undefined)
+        .sort((left, right) => (left.order ?? 999) - (right.order ?? 999) || left.id.localeCompare(right.id))
+    } catch (error) {
+      warn(`could not list agent presets: ${messageOf(error)}`)
+      return []
+    }
+  }
+
+  /** Display name for one preset id. */
+  function presetLabelOf(presets, id) {
+    return presets.find((preset) => preset.id === id)?.name ?? id ?? tr('Default', 'По умолчанию', '默认')
+  }
+
+  /**
+   * Show the session-mode picker for a new session in one workspace.
+   * @param chatState - topic state.
+   * @param workspaceRef - workspace id.
+   * @param signal - request lifetime.
+   * @param messageId - picker message to edit.
+   */
+  async function showPresetPicker(chatState, workspaceRef, signal, messageId) {
+    const presets = await agentPresetChoices()
+    if (presets.length === 0) {
+      await send(chatState.chatId, tr('No session modes are available.', 'Режимы сессии недоступны.', '没有可用的会话模式。'), signal, chatState.threadId)
+      return
+    }
+    const current = chatState.pendingPreset ?? presetOf(chatState)
+    const rows = presets.map((preset) => [{
+      text: `${preset.id === current ? '✅ ' : ''}${shortLabel(preset.name ?? preset.id, 46)}`,
+      callback_data: `tp:${workspaceCode(workspaceRef)}:${preset.id}`,
+    }])
+    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: `tw:${workspaceRef}` }])
+    await renderMenu(
+      chatState.chatId,
+      chatState.threadId,
+      messageId,
+      `<b>${tr('Session mode', 'Режим сессии', '会话模式')}</b>\n\n${tr('Choose the mode for the new session.', 'Выбери режим для новой сессии.', '选择新会话的模式。')}`,
+      rows,
+      signal,
+    )
+  }
+
+  /**
+   * Show the mode picker for the next new session in this chat.
+   * @param chatState - topic state.
+   * @param signal - request lifetime.
+   * @param messageId - panel message to edit.
+   */
+  async function showPendingPresetPicker(chatState, signal, messageId) {
+    const presets = await agentPresetChoices()
+    if (presets.length === 0) {
+      await send(chatState.chatId, tr('No session modes are available.', 'Режимы сессии недоступны.', '没有可用的会话模式。'), signal, chatState.threadId)
+      return
+    }
+    const current = chatState.pendingPreset ?? presetOf(chatState)
+    const rows = presets.map((preset) => [{
+      text: `${preset.id === current ? '✅ ' : ''}${shortLabel(preset.name ?? preset.id, 46)}`,
+      callback_data: `tpp:${preset.id}`,
+    }])
+    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: 'b:menu' }])
+    await renderMenu(
+      chatState.chatId,
+      chatState.threadId,
+      messageId ?? chatState.panelMessageId,
+      `<b>${tr('Session mode', 'Режим сессии', '会话模式')}</b>\n\n${tr('Choose the mode for the next new session.', 'Выбери режим для следующей новой сессии.', '选择下一个新会话的模式。')}`,
+      rows,
+      signal,
+    )
+  }
+
+  /**
    * Ask whether to start a new session in a workspace or bind an existing one.
    * @param chatState - topic state.
    * @param workspace - chosen workspace.
@@ -5489,7 +5617,15 @@ export function apply(ctx, config) {
    */
   async function showTopicSessionPicker(chatState, workspace, signal, messageId) {
     const records = await sessionsInWorkspace(ctx, workspace, 8, signal)
+    const presets = await agentPresetChoices()
+    const currentPreset = chatState.pendingPreset ?? presetOf(chatState)
     const rows = [[{ text: tr('🆕 New session', '🆕 Новая сессия', '🆕 新会话'), callback_data: `tn:${workspace.id}` }]]
+    if (presets.length > 0) {
+      rows.push([{
+        text: `🎛 ${tr('Session mode', 'Режим сессии', '会话模式')}: ${shortLabel(presetLabelOf(presets, currentPreset), 36)}`,
+        callback_data: `tm:${workspaceCode(workspace.id)}`,
+      }])
+    }
     for (const record of records) {
       const id = record.header.id
       const title = await sessionTitle(id, record.header)
@@ -5571,7 +5707,7 @@ export function apply(ctx, config) {
     } else {
       chatState.cwd = target.cwd
       await persistState()
-      await ensureAgent(chatState)
+      await ensureAgent(chatState, { preset: chatState.pendingPreset })
       label = tr('New session', 'Новая сессия', '新会话')
     }
     chatState.bindPickerShown = false
