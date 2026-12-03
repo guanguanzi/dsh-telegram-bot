@@ -1,10 +1,10 @@
 # dsh-telegram-bot
 
-> **中文汉化版**：基于 [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot)（MIT）。
-> 机器人发出的 Telegram 消息、命令菜单和 DSH 里的「设置 → Telegram」页面都已汉化。English: [README.en.md](README.en.md)。
+> **中文汉化 + 增强功能版**：基于 [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot)（MIT）。
+> 上游从 0.19.0 起已自带中文；本分支保留完整汉化，并增加了群聊、会话模式选择器等增强。English: [README.en.md](README.en.md)。
 > 安装本分支：`npx @deepseek-ai/dsh plugin --profile web add @guanguanzi/dsh-telegram-bot-zh`。
 
-> 本项目是 [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot) 的维护分支，增加了 `/new`、带工作区选择器的自建主题、双向同步、按 thread id 向主题发送消息，以及回复/引用/转发的上下文。与上游的差异和合并方式见 [MAINTAINING.md](MAINTAINING.md)。
+> 本项目是 [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot) 的维护分支（更上游是 [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot)），增加了 `/new`、带工作区选择器的自建主题、双向同步、按 thread id 向主题发送消息，以及回复/引用/转发的上下文。与上游的差异和合并方式见 [MAINTAINING.md](MAINTAINING.md)。
 
 Telegram 客户端插件：把一个 DSH profile 接到 Telegram 机器人上，Web 界面和 Telegram 使用同一批 DSH 会话。
 
@@ -96,7 +96,7 @@ npx @deepseek-ai/dsh plugin --profile web add github:guanguanzi/dsh-telegram-bot
 npx @deepseek-ai/dsh plugin --profile web add .
 ```
 
-上游版本（**不含**中文汉化）：
+上游版本（0.19.0 起自带中文，但没有本分支的增强功能）：
 
 ```bash
 npx @deepseek-ai/dsh plugin --profile web add @soffits/dsh-telegram-bot@latest

@@ -1,6 +1,6 @@
 # 中文汉化实现说明
 
-本分支（`zh`）在 [`soffits/dsh-telegram-bot`](https://github.com/soffits/dsh-telegram-bot) 0.18.1 的基础上加入简体中文。功能与上游一致，只增加语言，不改会话、主题、审批等行为。
+本分支（`zh`）在 [`soffits/dsh-telegram-bot`](https://github.com/soffits/dsh-telegram-bot) 0.18.1 的基础上加入简体中文；这套汉化已随上游 0.19.0 合并（contributed by @guanguanzi）。fork 之后又加入了群聊、会话模式选择器等增强，因此不再与上游功能一致。
 
 ## 两层语言设置
 
@@ -68,7 +68,7 @@ cmp src/client.js client.js
 
 ```bash
 npm install
-npm test     # 173 个用例，其中 7 个与中文相关
+npm test     # 193 个用例，其中 7 个与中文相关
 ```
 
 2026-12-03 的验收记录：
@@ -85,9 +85,11 @@ npm test     # 173 个用例，其中 7 个与中文相关
 
 ```bash
 git fetch upstream
-git switch main && git merge upstream/main
+git switch zh && git merge upstream/main
 npm install && npm test
 ```
+
+上游 0.19.0 带来本分支的汉化时，所有改动我们都已经具备（或属于上游专用的包名和版本），所以那一次用 `-X ours` 合并；之后按正常合并处理。注意 fork 的 loader id 和 `plugins.bundle.config` key 必须保持 `@guanguanzi/dsh-telegram-bot-zh`（`test/client-id.test.js` 会检查）。
 
 冲突通常集中在 `src/app.js`（`tr()` 调用处）、`README.md`、`package.json`。合并后逐项检查：
 
@@ -97,6 +99,6 @@ npm install && npm test
 
 ## 已知限制
 
-- 本汉化版与上游版二选一：同一个 bot token 不能被两个插件同时轮询。
+- 只想要中文、不需要额外功能：直接用上游 `@soffits/dsh-telegram-bot@latest`（0.19.0 起自带中文）。本 fork 与上游二选一：同一个 bot token 不能被两个插件同时轮询。
 - 若要与上游并存，需同时修改包名、`src/constants.js` 的 `name`、`cordis.patch.yml` 的 id、`src/client.js` 的 `NS` 和 `tokenRef`。
 - 机器人消息里的命令名、参数、模型 id、URL 保持英文，方便直接输入。

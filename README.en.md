@@ -1,10 +1,10 @@
 # dsh-telegram-bot
 
-> **Chinese localization fork** of [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot) (MIT).
-> The bot's Telegram messages, its command menu and the Web settings page speak Chinese; the Chinese README is [README.md](README.md).
+> **Chinese localization and enhancement fork** of [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot) (MIT).
+> Upstream speaks Chinese since 0.19.0; this fork keeps the full localization and adds group chats, a session-mode picker and more. The Chinese README is [README.md](README.md).
 > Install this fork: `npx @deepseek-ai/dsh plugin --profile web add @guanguanzi/dsh-telegram-bot-zh`.
 
-> This is a maintained fork of [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot) with `/new`, user-created topics with a workspace picker, two-way sync, sending into topics by thread id, and reply, quote and forward context. See [MAINTAINING.md](MAINTAINING.md) for what differs and how upstream changes are merged in.
+> This is a maintained fork of [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot) (itself a fork of [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot)) with `/new`, user-created topics with a workspace picker, two-way sync, sending into topics by thread id, and reply, quote and forward context. See [MAINTAINING.md](MAINTAINING.md) for what differs and how upstream changes are merged in.
 
 Telegram client for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). It connects a DSH profile to a Telegram bot and keeps the same DSH sessions available in both interfaces.
 
@@ -94,7 +94,7 @@ From a clone of this repository:
 npx @deepseek-ai/dsh plugin --profile web add .
 ```
 
-The upstream fork, without the Chinese localization:
+The upstream fork (Chinese since 0.19.0, without this fork's additions):
 
 ```bash
 npx @deepseek-ai/dsh plugin --profile web add @soffits/dsh-telegram-bot@latest

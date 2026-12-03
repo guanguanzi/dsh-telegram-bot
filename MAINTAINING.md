@@ -2,7 +2,7 @@
 
 ## 中文汉化说明（本分支）
 
-本分支在 `0.18.1` 之上做中文汉化，功能与上游一致：
+本分支在 `0.18.1` 之上做中文汉化（这套汉化已随上游 0.19.0 合并），之后又加入了群聊、会话模式选择器等增强：
 
 - `src/app.js` 的 `tr(en, ru, zh)` 多一个中文参数，`botLanguage()` 认 `en` / `ru` / `zh`；新增文案没有中文参数时自动回退英文。
 - 新增中文文案直接加在第三参数上，模板字符串里的 `${...}`、`<code>`、`<b>` 等标签必须原样保留。
@@ -11,7 +11,7 @@
 - `zh` 是 DSH 客户端内置语言，注册字典即可，不要再 `addLanguage({ id: 'zh' })`。
 - 合并上游时先解决 `src/app.js` 的 `tr()` 冲突，再跑 `npm test`（含 `test/zh.test.js`）。
 
-This repository is a maintained fork of [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot). It adds:
+This repository is a maintained fork of [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot), itself a fork of [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot). It adds:
 
 - `/new`: a fresh session in the same topic and workspace.
 - User-created topics: each new topic asks for its workspace and a new or existing session; `/workspace` switches; topic names are never changed after session titles.
@@ -39,16 +39,18 @@ Upstream changes are merged in, not rebased, so the history of both lines stays 
 ## Merging upstream
 
 ```bash
-git remote add upstream https://github.com/Boobaw/dsh-telegram-bot.git   # once
+git remote add upstream https://github.com/soffits/dsh-telegram-bot.git   # once
 git fetch upstream
-git switch main
+git switch zh
 git merge upstream/main
 npm install
 npm test
-git push origin main
+git push origin zh
 ```
 
-Conflicts usually land in `src/app.js` (most of the bridge lives there), `README.md` and the `name` and `version` lines of `package.json`. Keep the fork's own name and version: it is published on npm as `@soffits/dsh-telegram-bot` with its own semver line (0.4.0 was the first release, on top of upstream 0.3.0), so bump the minor version for features and upstream merges and the patch version for fixes, and name the merged upstream version in the merge or release commit. Make sure `client.js` still matches `src/client.js` after the merge (`cmp client.js src/client.js`).
+Upstream 0.19.0 carries this fork's Chinese localization, so it was merged with `-X ours`: every upstream change was already here or is upstream-only (the `@soffits/dsh-telegram-bot` slot key, its package version and changelog entry). The fork's loader id and `plugins.bundle.config` key must stay `@guanguanzi/dsh-telegram-bot-zh`; `test/client-id.test.js` checks both.
+
+Conflicts usually land in `src/app.js` (most of the bridge lives there), `README.md` and the `name` and `version` lines of `package.json`. Keep the fork's own name and version: it is published on npm as `@guanguanzi/dsh-telegram-bot-zh` with its own `0.x-zh.N` semver line, so bump the minor version for features, the patch version for fixes and content-only upstream merges, and name the merged upstream version in the merge or release commit. Make sure `client.js` still matches `src/client.js` after the merge (`cmp client.js src/client.js`).
 
 Fork-only code is kept in separate files where that is natural (`src/extensions.js`, `test/extensions.test.js`, `src/topics.js`, `src/message-context.js`, `src/sent-log.js`, `src/voice.js`, `src/steer.js`, `src/sender.js`, `src/clock.js`, `src/models.js`, `bin/dsh-telegram-send.js`, `test/fork-features.test.js`, `test/message-context.test.js`, `test/sent-log.test.js`, `test/steer.test.js`, `test/sender.test.js`, `test/clock.test.js`, `test/models.test.js`, `test/voice.test.js`), so most upstream edits apply without touching it.
 
