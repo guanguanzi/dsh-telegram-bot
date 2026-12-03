@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0-zh.1
+
+Group chats without topics, approvals on both surfaces, and quieter groups. The Chinese localization is unchanged.
+
+- Group chats without topics: a plain group (no forum topics) becomes one session slot. The bot asks for the workspace once, then every message goes to that session; `/new`, `/sessions` and `/workspace` work, while `/rename`, `/topic` and `/fork` say they are not supported. `groupPreset` mounts a preset for group chats (empty falls back to `agentPreset`), and `groupQuiet` (default on) hides reasoning and tool calls there; private chats keep `showThinking` / `showToolCalls`.
+- Approvals and questions on both surfaces: `interactive: 'both'` (default) shows a pending tool approval or `ask_user_question` in the Web UI and in the topic, and the first answer wins; the topic message is edited with the Web outcome. `interactive: 'telegram'` keeps the old Telegram-only behaviour.
+- Credential masking: text mirrored from the Web UI and question answer summaries mask recognized credentials (`sk-…`, `ghp_…`, `AIza…`, `AKIA…`, `xoxb-…`, JWTs) before they are posted; `maskSecrets` and `maskAnswers` (both default on) control it. Sessions, the model and the Web UI keep the original text.
+- CI: the publish workflow runs `npm test` before publishing, and `-zh.N` tags publish as npm `latest`.
+- Tests: 188 passing (173 before), including `test/no-topics-chat.test.js` and `test/interactive-both.test.js`.
+
 ## 0.19.0-zh.1
 
 Chinese (zh) localization of the fork's 0.18.1 behaviour. Nothing changes for `en` and `ru` profiles.
