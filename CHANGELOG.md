@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0
+
+- Chinese (`zh`) bot language: every message, button and the command menu has a Chinese text, the settings page has a Chinese dictionary, and `language` accepts `zh` next to `en` and `ru`. A string without a Chinese text falls back to English. Contributed by @guanguanzi.
+
 ## 0.18.1
 
 - The `telegram_send` description and the `dsh-telegram-send` help text the model reads no longer name the harness, so they read the same on any harness.

@@ -942,7 +942,7 @@ window.__ModuleLoader__.load({
             ctx.slots.register(
               {
                 name: 'plugins.bundle.config',
-                key: '@guanguanzi/dsh-telegram-bot-zh',
+                key: '@soffits/dsh-telegram-bot',
                 locale: NS,
                 inject: () => ({ t }),
               },
