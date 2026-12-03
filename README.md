@@ -40,7 +40,7 @@ Telegram 客户端插件：把一个 DSH profile 接到 Telegram 机器人上，
 - `/sessions` 列出工作区和已有会话，也可以在选中的工作区里新建会话。
 - 助手的回答以 Telegram Markdown 流式写进主题。agent 干活时你发的消息（文字、图片、文件、语音、转发、回复）会进入正在运行的那一轮，跟你在 Web 界面里于回合进行中输入消息一样：agent 在下一步看到它，消息上会加一个 👀 reaction（客户端不支持 reaction 时改发一条短提示）。如果回合恰好在消息到达时结束，DSH 会为它新起一轮，回答也会出现在主题里。`/clear` 会清掉 agent 还没取走的 Telegram 消息，但不会停掉当前回答；`/stop` 像 Web 界面的停止按钮一样停掉当前回答，并保留这些消息，agent 会在新回合里回答它们。DSH 0.2.2 及更早的版本里，被某一轮取走、却因为回合在步骤打开前被切断而丢失的消息，会再交给 agent 一次；如果第二次又丢了，主题里会说明并请你重发。设置 `busyMessages: queue` 可以让这类消息等到回合结束再处理。
 - agent 在 Web 界面里展示的文件也会进主题：用 `present` 交付的文件、最终回答里的本地图片（`![alt](/path/to/image.png)`），都会按图片（JPEG、PNG、WebP，最大 10 MB）或文档（最大 50 MB）上传，并像 `telegram_send` 消息一样记录。同一轮里已经发到该主题的文件（同会话的 `telegram_send`、`present` 或回答里的图片）不会重复上传。对在别处发起的回合，这个行为跟随 **Show turns from other clients**。
-- 从主题里发起或驱动的目标（`/goal` 及其面板），其自动轮次会像 Telegram 回合一样显示在主题里，包括思考、工具调用和最终回答，即使 **Show turns from other clients** 关着也一样。这些轮次的审批和提问在主题里回答。
+- 从主题里发起或驱动的目标（`/goal` 及其面板），其自动轮次会像 Telegram 回合一样显示在主题里，包括思考、工具调用和最终回答，即使 **Show turns from other clients** 关着也一样。这些轮次的审批和提问在主题里回答（`interactive: 'both'` 时 Web 端也会出现，先答的算数）。
 - 主题对应的会话有回合在跑时（不管是 Telegram 发起还是镜像其他客户端），该主题显示 "typing…"。每个主题各显示各的，回合结束、失败或被停止时消失。
 - 思考和工具调用以临时消息显示，回答出来后删除。每条工具调用最多两行。
 - 子代理会显示在主题里。主题正在展示的回合启动了子代理时，会用一张安静的状态卡列出它们，每个带描述、模型和运行时长，并随着启动/结束原地编辑（✓ 完成，✗ 失败并附原因）。之后启动的子代理（同一轮或另一轮）会加入同一张卡，只要卡上还有在跑的；子代理再启动的子代理列在父级下面。有东西在跑时，这张卡保持在主题最后一条：一旦有消息落到它下面，就静默重发一张并删掉旧副本。约 1.5 秒内的变更合并成一次编辑，运行时长每分钟最多刷新一次，远在 Telegram 的编辑限制之内。全部完成后卡停在原地，下一个子代理会开一张新卡。例如：
@@ -130,6 +130,9 @@ npm 上不带 scope 的 `dsh-telegram-bot` 是更上游的发布版，也没有�
 | Show turns from other clients（`mirrorTurns`） | 把 Telegram 之外发起的回合镜像到绑定的主题；默认开 |
 | `mirrorAgentPrompts` | 配合 `mirrorTurns`：也显示其他 agent 会话发给本会话的提示词（这些是写给模型看的简报）；默认关。Web 界面输入的消息和定时任务提示词始终显示 |
 | `busyMessages` | `steer`（默认）：回合进行中发的消息进入该回合；`queue`：等回合结束再处理 |
+| `interactive` | `both`（默认）：审批和提问同时出现在 Web 和主题里，先答的算数；`telegram`：只由 Telegram 应答，Web 端看不到卡片（旧行为） |
+| `maskSecrets` | 默认开：镜像到主题的 Web 消息、问答答案摘要里的凭证（`sk-…`、`ghp_…` 等）打码，只影响显示 |
+| `maskAnswers` | 默认开：用户在 Telegram 里手输的问答答案，摘要里只显示“（已隐藏）”，不重复原文 |
 | `transcriber` | `dsh`（默认）、`command` 或 `off`；见[语音消息](#语音消息) |
 | `transcribeLanguage` | DSH 语音转写的语言提示，如 `zh` 或 `en`；空表示用转写服务自己的设置 |
 | `transcribeCommand` | `transcriber: command` 时运行的程序和参数 |
@@ -140,7 +143,17 @@ npm 上不带 scope 的 `dsh-telegram-bot` 是更上游的发布版，也没有�
 | Bot language | `en`（默认）、`ru` 或 `zh` |
 | Enable bot | 启动或暂停 Telegram 轮询 |
 
-语音、名字、`timeZone`、`controlChat` 和 `busyMessages` 这些字段在设置页上还没有控件；在 profile 的 `cordis.patch.yml` 里 `telegram-bot` 行的 `config` 下设置。
+语音、名字、`timeZone`、`controlChat`、`busyMessages`、`interactive`、`maskSecrets` 和 `maskAnswers` 这些字段在设置页上还没有控件；在 profile 的 `cordis.patch.yml` 里 `telegram-bot` 行的 `config` 下设置。
+
+## 审批与提问出现在哪些端
+
+从主题里发起的回合，工具审批和 `ask_user_question` 会**同时**出现在 Web 界面和主题里（`interactive: 'both'`，默认）：Web 端有卡片，主题里有按钮，先答的那个算数，另一边会收到结果（主题里的消息会被改写为“🖥 已在 Web 端允许/拒绝/作答”）。
+
+- `next()` 交给 Web 的请求一旦无人应答（没开浏览器），主题里的按钮照常可用，不会误判为“无审批通道”。
+- 已知限制：Telegram 先答时，Web 的审批卡片要等用户点一下（点了无副作用，答案会被丢弃）或会话重载才消失——DSH 客户端目前不会收到“已在别处处理”的通知。
+- `interactive: 'telegram'` 恢复旧行为：Telegram 独占应答，Web 端在从主题发起的回合里看不到卡片；Web 里发起的回合仍然只在 Web 端问。
+
+凭证掩码：镜像到主题的 Web 提示词、以及问答答案摘要里的 `sk-…`、`ghp_…`、`AIza…`、`AKIA…`、`xoxb-…` 等会被打码（保留前 8 位）；用户手输的答案默认不重复显示。会话、模型和 Web 界面拿到的仍是原文。
 
 token 字段只报告“是否已配置”。通过环境变量提供的 token 不能在页面上覆盖。
 

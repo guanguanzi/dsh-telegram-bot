@@ -81,6 +81,25 @@ export const Config = z.object({
    */
   busyMessages: z.union(['steer', 'queue']).default('steer').volatile(),
   /**
+   * Where tool approvals and structured questions appear. `both` shows them in
+   * the Web UI and in the bound topic at the same time, and the first answer
+   * wins; `telegram` keeps the Telegram answerer terminal, so the Web UI shows
+   * no card while a Telegram-started turn asks.
+   */
+  interactive: z.union(['both', 'telegram']).default('both').volatile(),
+  /**
+   * Mask recognized credentials before they are posted: mirrored Web prompts
+   * and the Telegram summary of a typed question answer. Display only — the
+   * session, the model and the Web UI keep the original text.
+   */
+  maskSecrets: z.boolean().default(true).volatile(),
+  /**
+   * Hide a typed question answer in the Telegram summary instead of repeating
+   * it under the question. The answer still reaches the session; the user's own
+   * message stays in the chat.
+   */
+  maskAnswers: z.boolean().default(true).volatile(),
+  /**
    * How voice messages, audio files and round video messages are turned into
    * text: `dsh` uses the DSH speech-to-text service (decoded with ffmpeg),
    * `command` runs `transcribeCommand`, `off` passes only the file.

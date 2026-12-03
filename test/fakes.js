@@ -102,10 +102,11 @@ export function makeHost() {
       },
       whenIdle() { return wait(20) },
       cancel() {},
-      /** Emit one agent-scoped event to the agent and to global listeners. */
+      /** Emit one agent-scoped event to the agent and to global listeners; returns the agent listeners' results. */
       emit(name, ...args) {
-        events.emit(name, ...args)
+        const results = events.listeners(name).map((listener) => listener(...args))
         hostEvents.emit(name, ...args)
+        return results
       },
     }
     live.set(id, agent)

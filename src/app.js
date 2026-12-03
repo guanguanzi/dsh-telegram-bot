@@ -81,6 +81,7 @@ import {
 import { admitText, promptRequestId } from './admission.js'
 import { STEER_REACTION, busyMode, clearTelegramInbox, steerPrompt } from './steer.js'
 import { forgetWithdrawn, noteHandedOver, restoreLost } from './handover.js'
+import { maskSecrets } from './masking.js'
 import { postPrincipal, telegramUserPrincipal } from './sender.js'
 import { clientTimeZone, formatTelegramDate, resolveTimeZone } from './clock.js'
 import { loadState, STATE_PATH } from './state.js'
@@ -1612,6 +1613,37 @@ export function apply(ctx, config) {
   }
 
   /**
+   * Close the Telegram prompt of an approval the Web UI answered, so the same
+   * request does not stay open in two places.
+   * @param id - short approval id.
+   * @param outcome - the outcome the Web UI chose.
+   * @returns whether a pending request was closed.
+   */
+  function settleApprovalFromWeb(id, outcome) {
+    const pending = pendingApprovals.get(id)
+    if (pending === undefined) return false
+    pendingApprovals.delete(id)
+    pending.signal?.removeEventListener('abort', pending.onAbort)
+    // The race already returned the Web answer; settle the local promise so it
+    // is not left pending.
+    pending.resolve(outcome)
+    const label = outcome === 'allowed-once'
+      ? tr('🖥 Allowed in the Web UI', '🖥 Разрешено в Web', '🖥 已在 Web 端允许')
+      : outcome === 'rejected'
+        ? tr('🖥 Denied in the Web UI', '🖥 Отклонено в Web', '🖥 已在 Web 端拒绝')
+        : tr('🖥 Handled in the Web UI', '🖥 Обработано в Web', '🖥 已在 Web 端处理')
+    void editKeyboard(
+      pending.chatId,
+      pending.threadId,
+      pending.messageId,
+      `${label}\n\n<b>${escapeHtml(pending.toolName)}</b>`,
+      [],
+      bridgeAbort.signal,
+    )
+    return true
+  }
+
+  /**
    * Ask the Telegram user to approve one tool call.
    * @param agent - requesting agent.
    * @param chat - chat bridge state.
@@ -1644,7 +1676,7 @@ export function apply(ctx, config) {
     )
     if (result?.message_id === undefined) return 'unavailable'
     const messageId = result.message_id
-    return new Promise((resolve) => {
+    const telegram = new Promise((resolve) => {
       const onAbort = () => {
         settleApproval(id, 'cancelled')
       }
@@ -1661,6 +1693,22 @@ export function apply(ctx, config) {
       if (req.signal !== undefined) req.signal.addEventListener('abort', onAbort, { once: true })
       if (req.signal?.aborted) onAbort()
     })
+    // Let the Web UI present the same request (its answerer sits downstream of
+    // this listener). Whichever surface answers first wins, and `unavailable`
+    // from the Web means no client is there to answer, so the topic still can.
+    if (readLive(config.interactive, 'both') !== 'both') return telegram
+    let answeredInWeb = false
+    const web = Promise.resolve().then(() => next()).then(
+      (outcome) => (outcome === 'unavailable' ? undefined : outcome),
+      () => undefined,
+    ).then((outcome) => {
+      if (outcome !== undefined) answeredInWeb = true
+      return outcome
+    })
+    const first = await Promise.race([telegram, web])
+    if (first === undefined) return await telegram
+    if (answeredInWeb) settleApprovalFromWeb(id, first)
+    return first
   }
 
   /**
@@ -1758,6 +1806,17 @@ export function apply(ctx, config) {
   }
 
   /**
+   * How a typed answer is repeated in the Telegram summary: hidden by default,
+   * with credentials masked either way. The answer itself is unchanged.
+   * @param answer - the text the user typed.
+   * @returns the text to show.
+   */
+  function shownAnswer(answer) {
+    if (readLive(config.maskAnswers, true) === true) return tr('(hidden)', '(скрыто)', '（已隐藏）')
+    return readLive(config.maskSecrets, true) === true ? maskSecrets(answer) : answer
+  }
+
+  /**
    * Record one answer and advance to the next question.
    * @param pending - in-flight batch.
    * @param selected - selected option labels.
@@ -1779,7 +1838,7 @@ export function apply(ctx, config) {
         '',
         question.question,
         ...(selected.length > 0 ? [`${tr('Selected', 'Выбрано', '已选')}: ${selected.join(', ')}`] : []),
-        ...(custom !== undefined && custom.length > 0 ? [`${tr('Custom', 'Свой ответ', '自定义')}: ${custom}`] : []),
+        ...(custom !== undefined && custom.length > 0 ? [`${tr('Custom', 'Свой ответ', '自定义')}: ${shownAnswer(custom)}`] : []),
       ].join('\n')
       await editKeyboardMarkdown(pending.chatId, pending.threadId, pending.messageId, summary, [], signal)
       pending.selected = new Set()
@@ -1864,7 +1923,40 @@ export function apply(ctx, config) {
       signal.removeEventListener('abort', pending.onAbort)
       return next()
     }
-    return promise
+    // Let the Web UI present the same questions; the first answer wins.
+    if (readLive(config.interactive, 'both') !== 'both') return promise
+    let answeredInWeb = false
+    const web = Promise.resolve().then(() => next()).then(
+      (answer) => answer,
+      // The questions waterfall rejects when nobody accepted the request.
+      () => undefined,
+    ).then((answer) => {
+      if (answer !== undefined) answeredInWeb = true
+      return answer
+    })
+    const first = await Promise.race([promise, web])
+    if (first === undefined) return await promise
+    if (answeredInWeb) closeQuestionFromWeb(pending)
+    return first
+  }
+
+  /**
+   * Close the Telegram prompt of a question batch the Web UI answered.
+   * @param pending - in-flight batch.
+   */
+  function closeQuestionFromWeb(pending) {
+    if (!pendingQuestions.delete(pending.id)) return
+    pending.signal?.removeEventListener('abort', pending.onAbort)
+    // The race already returned the Web answer; settle the local promise.
+    pending.resolve({ answers: pending.answers })
+    fireAndForget('question-ui', () => editKeyboardMarkdown(
+      pending.chatId,
+      pending.threadId,
+      pending.messageId,
+      `🖥 **${tr('Answered in the Web UI', 'Отвечено в Web', '已在 Web 端作答')}**`,
+      [],
+      bridgeAbort.signal,
+    ))
   }
 
   /**
@@ -2786,7 +2878,8 @@ export function apply(ctx, config) {
     const text = content.filter((block) => block?.type === 'text').map((block) => block.text).join('\n').trim()
     const files = content.filter((block) => block?.type === 'image' || block?.type === 'file').length
     if (text.length === 0 && files === 0) return
-    const body = `${label}:\n${clipPreview(text, 3000)}${files === 0 ? '' : `\n📎 ${files}`}`
+    const shown = readLive(config.maskSecrets, true) === true ? maskSecrets(text) : text
+    const body = `${label}:\n${clipPreview(shown, 3000)}${files === 0 ? '' : `\n📎 ${files}`}`
     if (queued && typeof message.id === 'string') {
       chat.mirroredQueued ??= new Set()
       chat.mirroredQueued.add(message.id)
