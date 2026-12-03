@@ -37,6 +37,8 @@ window.__ModuleLoader__.load({
       showThinkingHint: 'Send reasoning deltas as a separate Thinking message in the session topic.',
       showToolCalls: 'Show tool calls',
       showToolCallsHint: 'Send tool names and arguments as they are called.',
+      groupQuiet: 'Quiet groups',
+      groupQuietHint: 'In group chats, hide reasoning and tool calls; private chats keep the two switches above.',
       mirrorTurns: 'Show turns from other clients',
       mirrorTurnsHint: 'Messages and answers from the Web UI, scheduled tasks and other plugins also appear in the session topic.',
       allowedUsers: 'Allowed users',
@@ -94,6 +96,8 @@ window.__ModuleLoader__.load({
       showThinkingHint: 'Отправлять reasoning отдельным сообщением «Thinking» в топик сессии.',
       showToolCalls: 'Показывать tool calls',
       showToolCallsHint: 'Отправлять имя инструмента и аргументы по мере вызова.',
+      groupQuiet: 'Тихие группы',
+      groupQuietHint: 'В группах не показывать рассуждения и вызовы инструментов; в личных чатах действуют два переключателя выше.',
       mirrorTurns: 'Показывать ходы из других клиентов',
       mirrorTurnsHint: 'Сообщения и ответы из Web UI, задач по расписанию и других плагинов тоже появляются в топике сессии.',
       allowedUsers: 'Разрешённые пользователи',
@@ -152,6 +156,8 @@ window.__ModuleLoader__.load({
       showThinkingHint: '把推理过程作为单独的“思考”消息发到会话主题。',
       showToolCalls: '显示工具调用',
       showToolCallsHint: '工具被调用时，发送工具名和参数。',
+      groupQuiet: '群聊静默',
+      groupQuietHint: '群聊里不显示模型思考和工具调用；私聊仍按上面的两个开关。',
       mirrorTurns: '显示其他客户端的回合',
       mirrorTurnsHint: '来自 Web 界面、定时任务和其他插件的消息与回答也会出现在会话主题里。',
       allowedUsers: '允许的用户',
@@ -429,6 +435,7 @@ window.__ModuleLoader__.load({
       const [language, setLanguage] = React.useState('en')
       const [showThinking, setShowThinking] = React.useState(true)
       const [showToolCalls, setShowToolCalls] = React.useState(true)
+      const [groupQuiet, setGroupQuiet] = React.useState(true)
       const [mirrorTurns, setMirrorTurns] = React.useState(true)
       const [tokenDraft, setTokenDraft] = React.useState('')
       const [tokenState, setTokenState] = React.useState({
@@ -454,6 +461,7 @@ window.__ModuleLoader__.load({
         setLanguage(asLanguage(value.language))
         setShowThinking(value.showThinking !== false)
         setShowToolCalls(value.showToolCalls !== false)
+        setGroupQuiet(value.groupQuiet !== false)
         setMirrorTurns(value.mirrorTurns !== false)
         setInitialized(true)
       }, [initialized, snapshot.status, snapshot.value])
@@ -486,6 +494,7 @@ window.__ModuleLoader__.load({
       const baseLanguage = asLanguage(value.language)
       const baseShowThinking = value.showThinking !== false
       const baseShowToolCalls = value.showToolCalls !== false
+      const baseGroupQuiet = value.groupQuiet !== false
       const baseMirrorTurns = value.mirrorTurns !== false
       const dirty =
         initialized &&
@@ -493,6 +502,7 @@ window.__ModuleLoader__.load({
           language !== baseLanguage ||
           showThinking !== baseShowThinking ||
           showToolCalls !== baseShowToolCalls ||
+          groupQuiet !== baseGroupQuiet ||
           mirrorTurns !== baseMirrorTurns ||
           !sameList(allowedUsers, baseUsers) ||
           !sameList(allowedChats, baseChats) ||
@@ -511,6 +521,7 @@ window.__ModuleLoader__.load({
         setLanguage(baseLanguage)
         setShowThinking(baseShowThinking)
         setShowToolCalls(baseShowToolCalls)
+        setGroupQuiet(baseGroupQuiet)
         setMirrorTurns(baseMirrorTurns)
         setTokenDraft('')
         setError(null)
@@ -534,6 +545,7 @@ window.__ModuleLoader__.load({
             { op: 'set', path: ['language'], value: language },
             { op: 'set', path: ['showThinking'], value: showThinking },
             { op: 'set', path: ['showToolCalls'], value: showToolCalls },
+            { op: 'set', path: ['groupQuiet'], value: groupQuiet },
             { op: 'set', path: ['mirrorTurns'], value: mirrorTurns },
             { op: 'set', path: ['allowedUsers'], value: allowedUsers },
             { op: 'set', path: ['allowedChats'], value: allowedChats },
@@ -686,6 +698,22 @@ window.__ModuleLoader__.load({
               label: t('showToolCalls'),
               disabled: saving || !writable,
               onChange: setShowToolCalls,
+            }),
+          ),
+          h(
+            'div',
+            { className: 'dtb-toggleRow' },
+            h(
+              'div',
+              { className: 'dtb-toggleCopy' },
+              h('span', { className: 'dtb-label' }, t('groupQuiet')),
+              h('p', { className: 'dtb-hint' }, t('groupQuietHint')),
+            ),
+            h(Switch, {
+              checked: groupQuiet,
+              label: t('groupQuiet'),
+              disabled: saving || !writable,
+              onChange: setGroupQuiet,
             }),
           ),
           h(

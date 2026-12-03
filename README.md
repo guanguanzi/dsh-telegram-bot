@@ -121,12 +121,14 @@ npm 上不带 scope 的 `dsh-telegram-bot` 是更上游的发布版，也没有�
 | `tokenRef` | token 的凭据/环境变量名；默认 `TELEGRAM_BOT_TOKEN` |
 | `cwd` | Telegram 创建的会话使用的工作目录 |
 | `agentPreset` | Telegram 会话挂载的预设；默认 `standard` |
+| `groupPreset` | 群聊（Telegram chat id 为负）会话挂载的预设；空表示沿用 `agentPreset`，私聊不受影响 |
 | `timeZone` | 给机器人发消息的人所在时区（IANA 名，如 `Europe/Berlin`）；消息时间按它显示，DSH 也会把它作为每条提示词的 client zone，这样 [time-context](https://www.npmjs.com/package/@deepseek-ai/dsh-time-context) 的时钟直接按这个时区读，不用再问模型。空（默认）表示用 DSH 进程的时区 |
 | Allowed users | Telegram user id 或 `@用户名` |
 | Allowed chats | Telegram chat id 或 `@频道名` |
 | `controlChat` | 接收生命周期通知（“机器人已启用”、Threaded mode 警告）的 chat id 或 `@频道名`；空表示第一个允许用户的私聊 |
 | Show model thinking | 用临时消息显示推理过程 |
 | Show tool calls | 用临时消息显示工具调用 |
+| Quiet groups（`groupQuiet`） | 群聊里隐藏模型思考和工具调用；默认开，私聊仍按上面两个开关 |
 | Show turns from other clients（`mirrorTurns`） | 把 Telegram 之外发起的回合镜像到绑定的主题；默认开 |
 | `mirrorAgentPrompts` | 配合 `mirrorTurns`：也显示其他 agent 会话发给本会话的提示词（这些是写给模型看的简报）；默认关。Web 界面输入的消息和定时任务提示词始终显示 |
 | `busyMessages` | `steer`（默认）：回合进行中发的消息进入该回合；`queue`：等回合结束再处理 |

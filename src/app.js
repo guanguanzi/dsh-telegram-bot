@@ -346,10 +346,35 @@ export function apply(ctx, config) {
     return cwdOf()
   }
 
-  /** @returns the configured preset name, or undefined. */
-  function presetOf() {
-    const preset = readLive(config.agentPreset, '')
+  /**
+   * The preset one chat's sessions mount. Group chats (negative Telegram chat
+   * ids) prefer `groupPreset`, so a group can talk like a persona while
+   * private chats keep the ordinary assistant; empty falls back to
+   * `agentPreset`.
+   * @param chat - chat bridge state, or undefined for the deployment default.
+   * @returns the configured preset name, or undefined.
+   */
+  function presetOf(chat) {
+    const configured = typeof chat?.chatId === 'number' && chat.chatId < 0
+      ? readLive(config.groupPreset, '')
+      : ''
+    const preset = typeof configured === 'string' && configured.trim().length > 0
+      ? configured
+      : readLive(config.agentPreset, '')
     return typeof preset === 'string' && preset.trim().length > 0 ? preset.trim() : undefined
+  }
+
+  /**
+   * Whether one chat hides reasoning and tool-call previews. Group chats
+   * (negative Telegram chat ids) follow `groupQuiet`; private chats keep the
+   * `showThinking` and `showToolCalls` switches.
+   * @param chat - chat bridge state.
+   * @returns true when auxiliary previews stay out of this chat.
+   */
+  function hidesAuxiliary(chat) {
+    return readLive(config.groupQuiet, true) === true
+      && typeof chat?.chatId === 'number'
+      && chat.chatId < 0
   }
 
   /** The Web model picker's catalog, read through the session controller. */
@@ -2149,7 +2174,7 @@ export function apply(ctx, config) {
    * @param chat - chat bridge state.
    */
   async function setupAgent(agentCtx, agent, chat) {
-    const preset = presetOf()
+    const preset = presetOf(chat)
     const presets = ctx.get('agentPresets')
     if (preset !== undefined && presets !== undefined) {
       try {
@@ -2297,7 +2322,7 @@ export function apply(ctx, config) {
       }
     }
 
-    const agent = await createSession(ctx, { cwd: targetCwd, preset: presetOf(), setup, agentOptions: defaultAgentOptions(), warn })
+    const agent = await createSession(ctx, { cwd: targetCwd, preset: presetOf(chat), setup, agentOptions: defaultAgentOptions(), warn })
     const sessionId = agent.session?.id ?? agent.id
     await startModel(agent, options.model)
     await claimForTopic(agent, chat)
@@ -2625,19 +2650,19 @@ export function apply(ctx, config) {
       return
     }
     if (frame.type === 'chunk' && frame.chunk?.type === 'reasoning-delta') {
-      if (readLive(config.showThinking, true) !== true) return
+      if (readLive(config.showThinking, true) !== true || hidesAuxiliary(chat)) return
       chat.thinkingText += frame.chunk.text
       scheduleThinking(chat)
       return
     }
     if (frame.type === 'chunk' && frame.chunk?.type === 'tool-call-delta') {
-      if (readLive(config.showToolCalls, true) !== true) return
+      if (readLive(config.showToolCalls, true) !== true || hidesAuxiliary(chat)) return
       // Tool arguments are only useful once complete; wait for block-end.
       chat.textSeparator = chat.text.length > 0
       return
     }
     if (frame.type === 'chunk' && frame.chunk?.type === 'block-end' && frame.chunk.block?.type === 'tool-call') {
-      if (readLive(config.showToolCalls, true) !== true) return
+      if (readLive(config.showToolCalls, true) !== true || hidesAuxiliary(chat)) return
       chat.textSeparator = chat.text.length > 0
       upsertTool(chat, frame.chunk.block)
       scheduleTool(chat)
@@ -3227,7 +3252,7 @@ export function apply(ctx, config) {
     const live = extensions.liveDrafts(chat.chatId)
     const answer = live ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…', '⏳ 生成中…'), bridgeAbort.signal, chat.threadId) : undefined
     chat.messageId = answer?.message_id ?? null
-    if (live && readLive(config.showThinking, true) === true) {
+    if (live && readLive(config.showThinking, true) === true && !hidesAuxiliary(chat)) {
       const thinking = await sendPlain(chat.chatId, '💭 Thinking…', bridgeAbort.signal, chat.threadId)
       chat.thinkingMessageId = thinking?.message_id ?? null
     }
@@ -3328,7 +3353,7 @@ export function apply(ctx, config) {
         return
       }
       chat.messageId = answer?.message_id ?? null
-      if (live && readLive(config.showThinking, true) === true) {
+      if (live && readLive(config.showThinking, true) === true && !hidesAuxiliary(chat)) {
         const thinking = await sendPlain(chat.chatId, '💭 Thinking…', bridgeAbort.signal, chat.threadId)
         if (chat.done || chat.turnSource !== 'goal' || chat.turnEpoch !== epoch) {
           chat.adopting = false

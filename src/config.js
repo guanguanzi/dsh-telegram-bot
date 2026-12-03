@@ -53,6 +53,11 @@ export const Config = z.object({
   /** Agent preset mounted for Telegram-created sessions when presets exist. */
   agentPreset: z.string().default('standard').volatile(),
   /**
+   * Agent preset for group chats (negative Telegram chat ids) when presets
+   * exist. Empty uses `agentPreset`, so a private chat keeps its own mode.
+   */
+  groupPreset: z.string().default('').volatile(),
+  /**
    * Time zone of the people writing to the bot (IANA name such as
    * `Europe/Berlin`). Each prompt's notice says when the message was sent in
    * this zone, and DSH gets it as the prompt's client zone. Empty means the
@@ -63,6 +68,11 @@ export const Config = z.object({
   showThinking: z.boolean().default(true).volatile(),
   /** Mirror tool calls into the session topic. */
   showToolCalls: z.boolean().default(true).volatile(),
+  /**
+   * Hide reasoning and tool-call previews in group chats (negative Telegram
+   * chat ids). Private chats keep `showThinking` / `showToolCalls`.
+   */
+  groupQuiet: z.boolean().default(true).volatile(),
   /**
    * Also show turns started outside Telegram (Web UI, scheduled tasks, other
    * plugins) in the topic bound to their session.

@@ -103,6 +103,77 @@ test('a forum supergroup still opens sessions in topics', async () => {
   }
 })
 
+test('a plain group starts its session with groupPreset', async () => {
+  const run = await start({
+    language: 'zh',
+    allowedChats: [String(GROUP.id)],
+    agentPreset: 'standard',
+    groupPreset: 'group-chat',
+  })
+  try {
+    run.telegram.push({ chat: GROUP, text: '兄弟们好' })
+    await wait(300)
+    run.telegram.pushCallback(undefined, 'tw:workspace-default', 1, { id: 42 }, GROUP)
+    await wait(250)
+    run.telegram.pushCallback(undefined, 'tn:workspace-default', 1, { id: 42 }, GROUP)
+    await wait(400)
+    assert.equal(run.host.created.at(-1)?.agentPreset, 'group-chat', 'the group session mounts groupPreset')
+  } finally {
+    run.stop()
+  }
+})
+
+test('groupQuiet keeps reasoning and tool calls out of a group', async () => {
+  const initialState = {
+    sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },
+    threads: { [`${GROUP.id}:0`]: 'session-chat' },
+  }
+  const run = await start({
+    language: 'en',
+    allowedChats: [String(GROUP.id)],
+    showThinking: true,
+    showToolCalls: true,
+    groupQuiet: true,
+  }, initialState)
+  try {
+    const agent = run.host.makeAgent('session-chat', '/tmp/notes')
+    run.telegram.push({ chat: GROUP, text: 'hello' })
+    await wait(300)
+    agent.emit('session/event', { id: 'session-chat' }, { type: 'turn/start', data: { turn: 't1' } })
+    agent.emit('agent/assistant-stream', { frame: { type: 'chunk', chunk: { type: 'reasoning-delta', text: 'hidden thought' } } })
+    agent.emit('agent/assistant-stream', { frame: { type: 'chunk', chunk: { type: 'block-end', block: { type: 'tool-call', id: 'tool-1', name: 'web_search', arguments: '{}' } } } })
+    await wait(500)
+    const texts = sentTexts(run.telegram)
+    assert.ok(!texts.some((text) => text.includes('hidden thought')), 'a quiet group shows no reasoning')
+    assert.ok(!texts.some((text) => text.includes('💭')), 'a quiet group shows no thinking placeholder')
+    assert.ok(!texts.some((text) => text.includes('web_search')), 'a quiet group shows no tool call')
+  } finally {
+    run.stop()
+  }
+})
+
+test('without groupQuiet a group still shows reasoning', async () => {
+  const initialState = {
+    sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },
+    threads: { [`${GROUP.id}:0`]: 'session-chat' },
+  }
+  const run = await start({
+    language: 'en',
+    allowedChats: [String(GROUP.id)],
+    showThinking: true,
+    showToolCalls: true,
+    groupQuiet: false,
+  }, initialState)
+  try {
+    run.host.makeAgent('session-chat', '/tmp/notes')
+    run.telegram.push({ chat: GROUP, text: 'hello' })
+    await wait(300)
+    assert.ok(sentTexts(run.telegram).some((text) => text.includes('💭')), 'the switch turns the group preview back on')
+  } finally {
+    run.stop()
+  }
+})
+
 test('topic-only commands explain the chat has no topics', async () => {
   const initialState = {
     sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },

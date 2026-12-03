@@ -123,12 +123,14 @@ Restart `dsh web` after installing or updating the plugin. Then open **Settings 
 | `tokenRef` | Credential/env name for the token; default `TELEGRAM_BOT_TOKEN` |
 | `cwd` | Working directory for Telegram-created sessions |
 | `agentPreset` | Preset mounted for Telegram sessions; default `standard` |
+| `groupPreset` | Preset mounted for group chats (negative Telegram chat ids); empty falls back to `agentPreset`, so private chats stay unchanged |
 | `timeZone` | IANA zone of the people writing to the bot, such as `Europe/Berlin`; message times are shown in it and DSH gets it as each prompt's client zone, so the [time-context](https://www.npmjs.com/package/@deepseek-ai/dsh-time-context) clock reads in that zone instead of asking for one. Empty (default) means the DSH process's zone |
 | Allowed users | Telegram user ids or `@usernames` |
 | Allowed chats | Telegram chat ids or `@channelnames` |
 | `controlChat` | Chat id or `@channelname` for lifecycle notices ("Telegram bot enabled", Threaded mode warnings); empty means the private chat of the first allowed user |
 | Show model thinking | Show reasoning in a temporary message |
 | Show tool calls | Show tool calls in a temporary message |
+| Quiet groups (`groupQuiet`) | Hide reasoning and tool calls in group chats; default on, private chats keep the switches above |
 | Show turns from other clients (`mirrorTurns`) | Mirror turns started outside Telegram into the bound topic; default on |
 | `mirrorAgentPrompts` | With `mirrorTurns`: also show the prompts other agent sessions send this session (their briefs are written for a model); default off. Messages typed in the Web UI and scheduled-task prompts are always shown |
 | `busyMessages` | `steer` (default): messages sent during a turn go into it; `queue`: they wait until the turn ends |
