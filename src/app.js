@@ -8,6 +8,7 @@ import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import {
   BOT_COMMANDS,
   BOT_COMMANDS_RU,
+  BOT_COMMANDS_ZH,
   FORWARD_BATCH_MS,
   MAX_TELEGRAM_TEXT,
   OUTBOX_DIR,
@@ -353,7 +354,7 @@ export function apply(ctx, config) {
 
   /** @returns the label for the provider's own default effort. */
   function defaultEffortLabel() {
-    return tr('Default', 'По умолчанию')
+    return tr('Default', 'По умолчанию', '默认')
   }
 
   /**
@@ -635,19 +636,26 @@ export function apply(ctx, config) {
     Promise.resolve().then(task).catch((error) => reportError(scope, error))
   }
 
+  /** Languages the bot itself can speak; the settings schema accepts any string. */
+  const LANGUAGES = new Set(['en', 'ru', 'zh'])
+
   /** @returns the configured bot language, defaulting to English. */
   function botLanguage() {
-    return readLive(config.language, 'en') === 'ru' ? 'ru' : 'en'
+    const value = readLive(config.language, 'en')
+    return LANGUAGES.has(value) ? value : 'en'
   }
 
   /**
    * Pick a string for the configured bot language.
    * @param en - English text.
    * @param ru - Russian text.
+   * @param zh - Chinese text (falls back to English when omitted).
    * @returns the selected text.
    */
-  function tr(en, ru) {
-    return botLanguage() === 'ru' ? ru : en
+  function tr(en, ru, zh) {
+    const language = botLanguage()
+    if (language === 'zh') return zh ?? en
+    return language === 'ru' ? ru : en
   }
 
   /**
@@ -1004,16 +1012,20 @@ export function apply(ctx, config) {
   async function publishCommands(signal) {
     commandsSignal = signal
     const language = botLanguage()
+    const table = language === 'ru' ? BOT_COMMANDS_RU : language === 'zh' ? BOT_COMMANDS_ZH : BOT_COMMANDS
     const commands = [
-      ...(language === 'ru' ? BOT_COMMANDS_RU : BOT_COMMANDS),
+      ...table,
       ...extensions.commands().map((entry) => ({ command: entry.command, description: describeCommand(entry, language) })),
     ]
     try {
       await call('setMyCommands', { commands, scope: { type: 'default' } }, signal, 15_000)
-      if (language === 'ru') {
-        await call('setMyCommands', { commands, scope: { type: 'default' }, language_code: 'ru' }, signal, 15_000)
-      } else {
-        await call('deleteMyCommands', { scope: { type: 'default' }, language_code: 'ru' }, signal, 15_000).catch(() => {})
+      // Telegram picks the per-language menu by the client's language_code.
+      for (const code of ['ru', 'zh']) {
+        if (language === code) {
+          await call('setMyCommands', { commands, scope: { type: 'default' }, language_code: code }, signal, 15_000)
+        } else {
+          await call('deleteMyCommands', { scope: { type: 'default' }, language_code: code }, signal, 15_000).catch(() => {})
+        }
       }
       await publishStatus({ commands: 'published', commandsLanguage: language })
     } catch (error) {
@@ -1571,10 +1583,10 @@ export function apply(ctx, config) {
     pending.signal?.removeEventListener('abort', pending.onAbort)
     pending.resolve(outcome)
     const label = outcome === 'allowed-once'
-      ? tr('✅ Allowed', '✅ Разрешено')
+      ? tr('✅ Allowed', '✅ Разрешено', '✅ 已允许')
       : outcome === 'rejected'
-        ? tr('❌ Denied', '❌ Отклонено')
-        : tr('⏹ Request cancelled', '⏹ Запрос отменён')
+        ? tr('❌ Denied', '❌ Отклонено', '❌ 已拒绝')
+        : tr('⏹ Request cancelled', '⏹ Запрос отменён', '⏹ 请求已取消')
     void editKeyboard(
       pending.chatId,
       pending.threadId,
@@ -1601,19 +1613,19 @@ export function apply(ctx, config) {
     const reason = req.displayReason?.ru
       ?? req.displayReason?.en
       ?? req.reason
-      ?? tr('The tool requested approval.', 'Инструмент запросил разрешение.')
+      ?? tr('The tool requested approval.', 'Инструмент запросил разрешение.', '工具请求了审批。')
     const text =
-      `🔐 <b>${tr('Approval required', 'Требуется разрешение')}</b>\n\n` +
-      `<b>${tr('Tool', 'Инструмент')}:</b> <code>${escapeHtml(req.toolName)}</code>\n` +
-      `<b>${tr('Session', 'Сессия')}:</b> <code>${escapeHtml(String(chat.sessionId))}</code>\n\n` +
+      `🔐 <b>${tr('Approval required', 'Требуется разрешение', '需要审批')}</b>\n\n` +
+      `<b>${tr('Tool', 'Инструмент', '工具')}:</b> <code>${escapeHtml(req.toolName)}</code>\n` +
+      `<b>${tr('Session', 'Сессия', '会话')}:</b> <code>${escapeHtml(String(chat.sessionId))}</code>\n\n` +
       `<blockquote>${escapeHtml(reason)}</blockquote>`
     const result = await sendKeyboard(
       chat.chatId,
       chat.threadId,
       text,
       [[
-        { text: tr('❌ Deny', '❌ Отклонить'), callback_data: `a:n:${id}` },
-        { text: tr('✅ Allow', '✅ Разрешить'), callback_data: `a:y:${id}` },
+        { text: tr('❌ Deny', '❌ Отклонить', '❌ 拒绝'), callback_data: `a:n:${id}` },
+        { text: tr('✅ Allow', '✅ Разрешить', '✅ 允许'), callback_data: `a:y:${id}` },
       ]],
       bridgeAbort.signal,
     )
@@ -1660,15 +1672,15 @@ export function apply(ctx, config) {
     const question = pending.questions[pending.index]
     const lines = []
     if (question.header !== undefined) lines.push(`**${question.header}**`)
-    if (question.intent?.kind === 'plan-review') lines.push(`**${tr('Plan review', 'Проверка плана')}**`)
+    if (question.intent?.kind === 'plan-review') lines.push(`**${tr('Plan review', 'Проверка плана', '计划审查')}**`)
     lines.push(question.question)
     if (question.detail !== undefined) {
       const detail = question.detail.length > 3000 ? `${question.detail.slice(0, 2999)}…` : question.detail
       lines.push('', detail)
     }
-    lines.push('', `_${tr('Question', 'Вопрос')} ${pending.index + 1}/${pending.questions.length}_`)
-    if (pending.awaitingCustom) lines.push(`**${tr('Reply to this message with your answer.', 'Ответь на это сообщение своим вариантом.')}**`)
-    else if ((question.options ?? []).length === 0) lines.push(`**${tr('Reply to this message with your answer.', 'Ответь на это сообщение своим вариантом.')}**`)
+    lines.push('', `_${tr('Question', 'Вопрос', '问题')} ${pending.index + 1}/${pending.questions.length}_`)
+    if (pending.awaitingCustom) lines.push(`**${tr('Reply to this message with your answer.', 'Ответь на это сообщение своим вариантом.', '回复这条消息即可作答。')}**`)
+    else if ((question.options ?? []).length === 0) lines.push(`**${tr('Reply to this message with your answer.', 'Ответь на это сообщение своим вариантом.', '回复这条消息即可作答。')}**`)
     return lines.join('\n')
   }
 
@@ -1685,10 +1697,10 @@ export function apply(ctx, config) {
       rows.push([{ text: `${mark}${shortLabel(option.label, 50)}`, callback_data: `q:${pending.id}:${index}` }])
     }
     if (question.multiSelect === true) {
-      rows.push([{ text: tr('✅ Done', '✅ Готово'), callback_data: `q:${pending.id}:done` }])
+      rows.push([{ text: tr('✅ Done', '✅ Готово', '✅ 完成'), callback_data: `q:${pending.id}:done` }])
     }
     if ((question.options ?? []).length > 0) {
-      rows.push([{ text: tr('✍️ Custom answer', '✍️ Свой ответ'), callback_data: `q:${pending.id}:custom` }])
+      rows.push([{ text: tr('✍️ Custom answer', '✍️ Свой ответ', '✍️ 自定义回答'), callback_data: `q:${pending.id}:custom` }])
     }
     return rows
   }
@@ -1726,7 +1738,7 @@ export function apply(ctx, config) {
       pending.chatId,
       pending.threadId,
       pending.messageId,
-      `✅ **${tr('Answer recorded', 'Ответ принят')}**`,
+      `✅ **${tr('Answer recorded', 'Ответ принят', '已记录回答')}**`,
       [],
       bridgeAbort.signal,
     ))
@@ -1750,11 +1762,11 @@ export function apply(ctx, config) {
         ...(custom === undefined || custom.length === 0 ? {} : { custom }),
       })
       const summary = [
-        `✅ **${tr('Answer recorded', 'Ответ принят')}**`,
+        `✅ **${tr('Answer recorded', 'Ответ принят', '已记录回答')}**`,
         '',
         question.question,
-        ...(selected.length > 0 ? [`${tr('Selected', 'Выбрано')}: ${selected.join(', ')}`] : []),
-        ...(custom !== undefined && custom.length > 0 ? [`${tr('Custom', 'Свой ответ')}: ${custom}`] : []),
+        ...(selected.length > 0 ? [`${tr('Selected', 'Выбрано', '已选')}: ${selected.join(', ')}`] : []),
+        ...(custom !== undefined && custom.length > 0 ? [`${tr('Custom', 'Свой ответ', '自定义')}: ${custom}`] : []),
       ].join('\n')
       await editKeyboardMarkdown(pending.chatId, pending.threadId, pending.messageId, summary, [], signal)
       pending.selected = new Set()
@@ -1820,7 +1832,7 @@ export function apply(ctx, config) {
           pending.chatId,
           pending.threadId,
           pending.messageId,
-          `⏹ **${tr('Question cancelled', 'Вопрос отменён')}**`,
+          `⏹ **${tr('Question cancelled', 'Вопрос отменён', '问题已取消')}**`,
           [],
           bridgeAbort.signal,
         ))
@@ -1856,7 +1868,7 @@ export function apply(ctx, config) {
     const action = colon === -1 ? '' : ref.slice(colon + 1)
     const pending = pendingQuestions.get(id)
     if (pending === undefined || pending.chatId !== chatId || pending.threadId !== threadId) {
-      await send(chatId, tr('This question is already closed.', 'Этот вопрос уже закрыт.'), signal, threadId)
+      await send(chatId, tr('This question is already closed.', 'Этот вопрос уже закрыт.', '这个问题已经关闭。'), signal, threadId)
       return true
     }
     if (pending.busy) return true
@@ -1916,7 +1928,7 @@ export function apply(ctx, config) {
           pending.chatId,
           pending.threadId,
           pending.messageId,
-          `⏹ **${tr('Question cancelled', 'Вопрос отменён')}**`,
+          `⏹ **${tr('Question cancelled', 'Вопрос отменён', '问题已取消')}**`,
           [],
           bridgeAbort.signal,
         ))
@@ -2132,7 +2144,7 @@ export function apply(ctx, config) {
       const name = (selection) => findModel(catalog, selection)?.model.name ?? `${selection.provider}/${selection.model}`
       await send(
         chat.chatId,
-        `🤖 ${tr(`${escapeHtml(`${current.provider}/${current.model}`)} is gone; this topic now uses ${escapeHtml(name(fallback))}.`, `${escapeHtml(`${current.provider}/${current.model}`)} больше недоступна; топик теперь использует ${escapeHtml(name(fallback))}.`)}`,
+        `🤖 ${tr(`${escapeHtml(`${current.provider}/${current.model}`)} is gone; this topic now uses ${escapeHtml(name(fallback))}.`, `${escapeHtml(`${current.provider}/${current.model}`)} больше недоступна; топик теперь использует ${escapeHtml(name(fallback))}.`, `${escapeHtml(`${current.provider}/${current.model}`)} 已不存在；本主题现在使用 ${escapeHtml(name(fallback))}。`)}`,
         bridgeAbort.signal,
         chat.threadId,
       )
@@ -2599,7 +2611,7 @@ export function apply(ctx, config) {
       // An empty answer placeholder would only add noise under the sticker.
       if (messageId !== null) await deleteMessage(chat.chatId, chat.threadId, messageId)
     } else if (text.length > 0 || source !== 'mirror' || messageId !== null) {
-      const answer = text.length > 0 ? text : tr('✅ Done.', '✅ Готово.')
+      const answer = text.length > 0 ? text : tr('✅ Done.', '✅ Готово.', '✅ 完成。')
       // Without live drafts the answer goes out whole, as one new message; the
       // outbound extension decides how a long one fits.
       const whole = !extensions.liveDrafts(chat.chatId)
@@ -2711,9 +2723,9 @@ export function apply(ctx, config) {
    */
   function mirrorLabel(principal) {
     const session = senderSession(principal)
-    if (session === undefined) return tr('🖥 From Web', '🖥 Из Web')
+    if (session === undefined) return tr('🖥 From Web', '🖥 Из Web', '🖥 来自 Web')
     const short = session.replace(/^session-/, '').slice(0, 8)
-    return tr(`🤖 From agent session ${short}`, `🤖 От агента, сессия ${short}`)
+    return tr(`🤖 From agent session ${short}`, `🤖 От агента, сессия ${short}`, `🤖 来自智能体会话 ${short}`)
   }
 
   /**
@@ -2738,7 +2750,7 @@ export function apply(ctx, config) {
       if (senderSession(source.principal) !== undefined && readLive(config.mirrorAgentPrompts, false) !== true) return
       label = mirrorLabel(source.principal)
     } else if (source?.kind === 'schedule') {
-      label = tr('⏰ Scheduled task', '⏰ Задача по расписанию')
+      label = tr('⏰ Scheduled task', '⏰ Задача по расписанию', '⏰ 定时任务')
     } else if (source?.kind === 'goal') {
       // Goals started from a topic show through their own panel and round
       // path. A goal started elsewhere gets the same panel; its round prompt is
@@ -2790,7 +2802,7 @@ export function apply(ctx, config) {
     }
     if (failed.length > 0) {
       warn(`${failed.join(', ')} never reached the agent`)
-      fireAndForget('handover-failed', () => sendPlain(chat.chatId, tr('⚠️ A message did not reach the agent. Please send it again.', '⚠️ Сообщение не дошло до агента. Отправь его ещё раз.'), bridgeAbort.signal, chat.threadId))
+      fireAndForget('handover-failed', () => sendPlain(chat.chatId, tr('⚠️ A message did not reach the agent. Please send it again.', '⚠️ Сообщение не дошло до агента. Отправь его ещё раз.', '⚠️ 有消息没有送达智能体，请重发一次。'), bridgeAbort.signal, chat.threadId))
     }
   }
 
@@ -2952,7 +2964,7 @@ export function apply(ctx, config) {
     if (chat.busy) {
       chat.pendingPrompts ??= []
       chat.pendingPrompts.push({ text, attachments, messageId })
-      await sendPlain(chat.chatId, tr('📥 Accepted into the session queue. Send /clear to cancel.', '📥 Принято в очередь сессии. Отправь /clear, чтобы отменить.'), signal, chat.threadId)
+      await sendPlain(chat.chatId, tr('📥 Accepted into the session queue. Send /clear to cancel.', '📥 Принято в очередь сессии. Отправь /clear, чтобы отменить.', '📥 已加入会话队列。发送 /clear 可取消。'), signal, chat.threadId)
       return
     }
     chat.busy = true
@@ -3075,7 +3087,7 @@ export function apply(ctx, config) {
         warn(`setMessageReaction failed: ${messageOf(error)}`)
       }
     }
-    await sendPlain(chat.chatId, tr('↪️ Sent to the running turn.', '↪️ Отправлено в текущий ход.'), signal, chat.threadId)
+    await sendPlain(chat.chatId, tr('↪️ Sent to the running turn.', '↪️ Отправлено в текущий ход.', '↪️ 已插入当前回合。'), signal, chat.threadId)
   }
 
   /**
@@ -3104,7 +3116,7 @@ export function apply(ctx, config) {
     await showGoalBeforeTurn(chat)
     // A chat without live drafts shows "typing…" and then the answer.
     const live = extensions.liveDrafts(chat.chatId)
-    const answer = live ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…'), bridgeAbort.signal, chat.threadId) : undefined
+    const answer = live ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…', '⏳ 生成中…'), bridgeAbort.signal, chat.threadId) : undefined
     chat.messageId = answer?.message_id ?? null
     if (live && readLive(config.showThinking, true) === true) {
       const thinking = await sendPlain(chat.chatId, '💭 Thinking…', bridgeAbort.signal, chat.threadId)
@@ -3200,7 +3212,7 @@ export function apply(ctx, config) {
         return
       }
       const live = extensions.liveDrafts(chat.chatId)
-      const answer = live ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…'), bridgeAbort.signal, chat.threadId) : undefined
+      const answer = live ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…', '⏳ 生成中…'), bridgeAbort.signal, chat.threadId) : undefined
       if (chat.done || chat.turnSource !== 'goal' || chat.turnEpoch !== epoch) {
         chat.adopting = false
         if (answer?.message_id !== undefined) await deleteMessage(chat.chatId, chat.threadId, answer.message_id)
@@ -3365,11 +3377,11 @@ export function apply(ctx, config) {
     return [
       [
         { text: `🤖 ${modelName(catalog, current)}`, callback_data: 'o:model' },
-        { text: `🧠 ${tr('Effort', 'Усилие')}: ${effortName(catalog, current, defaultEffortLabel())}`, callback_data: 'o:effort' },
+        { text: `🧠 ${tr('Effort', 'Усилие', '推理强度')}: ${effortName(catalog, current, defaultEffortLabel())}`, callback_data: 'o:effort' },
       ],
       [
         { text: `🛡 ${permissionLabel(permission)}`, callback_data: 'o:mode' },
-        { text: `📚 ${tr('Context', 'Контекст')}: ${contextLabel}`, callback_data: 'o:context' },
+        { text: `📚 ${tr('Context', 'Контекст', '上下文')}: ${contextLabel}`, callback_data: 'o:context' },
       ],
     ]
   }
@@ -3387,7 +3399,7 @@ export function apply(ctx, config) {
       const keyboard = await controlKeyboard(chat)
       if (!forceNew) {
         const target = messageId ?? chat.panelMessageId
-        if (target !== undefined && await editKeyboard(chatId, threadId, target, `<b>${tr('Session controls', 'Управление сессией')}</b>`, keyboard, signal)) {
+        if (target !== undefined && await editKeyboard(chatId, threadId, target, `<b>${tr('Session controls', 'Управление сессией', '会话控制')}</b>`, keyboard, signal)) {
           chat.panelMessageId = target
           return
         }
@@ -3396,7 +3408,7 @@ export function apply(ctx, config) {
         await deleteMessage(chatId, threadId, chat.panelMessageId)
         chat.panelMessageId = undefined
       }
-      const result = await sendKeyboard(chatId, threadId, `<b>${tr('Session controls', 'Управление сессией')}</b>`, keyboard, signal)
+      const result = await sendKeyboard(chatId, threadId, `<b>${tr('Session controls', 'Управление сессией', '会话控制')}</b>`, keyboard, signal)
       if (typeof result?.message_id === 'number') chat.panelMessageId = result.message_id
       else throw new Error('session controls message was not sent')
     } catch (error) {
@@ -3415,9 +3427,9 @@ export function apply(ctx, config) {
   async function showModelMenu(chat, signal, messageId, page = 0) {
     const catalog = await modelCatalog.load()
     const target = messageId ?? chat.panelMessageId
-    const back = [{ text: tr('⬅️ Back', '⬅️ Назад'), callback_data: 'b:menu' }]
+    const back = [{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: 'b:menu' }]
     if (catalog === undefined || catalog.groups.length === 0) {
-      await renderMenu(chat.chatId, chat.threadId, target, `<b>${tr('Model', 'Модель')}</b>\n\n${tr('No models are available right now.', 'Сейчас нет доступных моделей.')}`, [back], signal)
+      await renderMenu(chat.chatId, chat.threadId, target, `<b>${tr('Model', 'Модель', '模型')}</b>\n\n${tr('No models are available right now.', 'Сейчас нет доступных моделей.', '当前没有可用的模型。')}`, [back], signal)
       return
     }
     const current = await currentModel(chat)
@@ -3431,12 +3443,12 @@ export function apply(ctx, config) {
     rows.push(back)
     const failed = catalog.failures.length === 0
       ? ''
-      : `\n${tr('Unavailable', 'Недоступно')}: ${catalog.failures.map((failure) => escapeHtml(failure.name ?? failure.id)).join(', ')}`
+      : `\n${tr('Unavailable', 'Недоступно', '不可用')}: ${catalog.failures.map((failure) => escapeHtml(failure.name ?? failure.id)).join(', ')}`
     await renderMenu(
       chat.chatId,
       chat.threadId,
       target,
-      `<b>${tr('Model', 'Модель')}</b>\n\n${tr('Now', 'Сейчас')}: ${escapeHtml(modelName(catalog, current))}\n${tr('Choose a provider.', 'Выбери провайдера.')}${failed}`,
+      `<b>${tr('Model', 'Модель', '模型')}</b>\n\n${tr('Now', 'Сейчас', '当前')}: ${escapeHtml(modelName(catalog, current))}\n${tr('Choose a provider.', 'Выбери провайдера.', '请选择提供商。')}${failed}`,
       rows,
       signal,
     )
@@ -3465,12 +3477,12 @@ export function apply(ctx, config) {
     }])
     const nav = pagerRow(shown, (index) => `mp:${providerKey}:${index}`)
     if (nav.length > 0) rows.push(nav)
-    rows.push([{ text: tr('⬅️ Providers', '⬅️ Провайдеры'), callback_data: 'o:model' }])
+    rows.push([{ text: tr('⬅️ Providers', '⬅️ Провайдеры', '⬅️ 提供商列表'), callback_data: 'o:model' }])
     await renderMenu(
       chat.chatId,
       chat.threadId,
       messageId ?? chat.panelMessageId,
-      `<b>${escapeHtml(group.name ?? group.id)}</b>\n\n${tr('Choose a model for this session.', 'Выбери модель для этой сессии.')}`,
+      `<b>${escapeHtml(group.name ?? group.id)}</b>\n\n${tr('Choose a model for this session.', 'Выбери модель для этой сессии.', '为这个会话选择模型。')}`,
       rows,
       signal,
     )
@@ -3517,11 +3529,11 @@ export function apply(ctx, config) {
       }
     }
     if (row.length > 0) rows.push(row)
-    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад'), callback_data: 'b:menu' }])
+    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: 'b:menu' }])
     const text = choices.length === 0
-      ? tr('This model has no effort setting.', 'У этой модели нет настройки effort.')
-      : tr('Choose the effort level.', 'Выбери уровень effort.')
-    await renderMenu(chat.chatId, chat.threadId, messageId ?? chat.panelMessageId, `<b>${tr('Reasoning effort', 'Уровень effort')}</b>\n\n${text}`, rows, signal)
+      ? tr('This model has no effort setting.', 'У этой модели нет настройки effort.', '这个模型没有推理强度设置。')
+      : tr('Choose the effort level.', 'Выбери уровень effort.', '选择推理强度。')
+    await renderMenu(chat.chatId, chat.threadId, messageId ?? chat.panelMessageId, `<b>${tr('Reasoning effort', 'Уровень effort', '推理强度')}</b>\n\n${text}`, rows, signal)
   }
 
   /**
@@ -3548,12 +3560,12 @@ export function apply(ctx, config) {
       text: `${option.value === current ? '✅ ' : ''}${option.name ?? option.value}`,
       callback_data: `p:${option.value}`,
     }])
-    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад'), callback_data: 'b:menu' }])
+    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: 'b:menu' }])
     await renderMenu(
       chat.chatId,
       chat.threadId,
       messageId ?? chat.panelMessageId,
-      `<b>${tr('Access mode', 'Режим доступа')}</b>\n\n${tr('Access level for this session.', 'Уровень доступа для этой сессии.')}`,
+      `<b>${tr('Access mode', 'Режим доступа', '权限模式')}</b>\n\n${tr('Access level for this session.', 'Уровень доступа для этой сессии.', '这个会话的权限级别。')}`,
       rows,
       signal,
     )
@@ -3572,20 +3584,20 @@ export function apply(ctx, config) {
       ? `${Math.round((context.cacheRead / Math.max(1, context.inputTokens + context.cacheRead)) * 1000) / 10}%`
       : 'n/a'
     const lines = [
-      `<b>${tr('Context', 'Контекст')}</b>`,
-      `${tr('Model', 'Модель')}: ${escapeHtml(modelName(catalog, current))} (<code>${escapeHtml(current === undefined ? '?' : `${current.provider}/${current.model}`)}</code>)`,
-      `${tr('Window', 'Окно')}: ${formatTokens(context.windowSize)}`,
-      `${tr('Last request', 'Последний запрос')}: ${context.used === undefined ? tr('unknown', 'неизвестно') : formatTokens(context.used)}`,
-      `${tr('Cache hit', 'Попадание в кэш')}: ${cacheHit}`,
-      `${tr('Effort', 'Effort')}: ${escapeHtml(effortName(catalog, current, defaultEffortLabel()))}`,
-      `${tr('Mode', 'Режим')}: ${escapeHtml(permissionLabel(currentPermission(chat)))}`,
+      `<b>${tr('Context', 'Контекст', '上下文')}</b>`,
+      `${tr('Model', 'Модель', '模型')}: ${escapeHtml(modelName(catalog, current))} (<code>${escapeHtml(current === undefined ? '?' : `${current.provider}/${current.model}`)}</code>)`,
+      `${tr('Window', 'Окно', '窗口')}: ${formatTokens(context.windowSize)}`,
+      `${tr('Last request', 'Последний запрос', '上次请求')}: ${context.used === undefined ? tr('unknown', 'неизвестно', '未知') : formatTokens(context.used)}`,
+      `${tr('Cache hit', 'Попадание в кэш', '缓存命中')}: ${cacheHit}`,
+      `${tr('Effort', 'Effort', '推理强度')}: ${escapeHtml(effortName(catalog, current, defaultEffortLabel()))}`,
+      `${tr('Mode', 'Режим', '模式')}: ${escapeHtml(permissionLabel(currentPermission(chat)))}`,
     ]
     await renderMenu(
       chat.chatId,
       chat.threadId,
       messageId ?? chat.panelMessageId,
       lines.join('\n'),
-      [[{ text: tr('⬅️ Back', '⬅️ Назад'), callback_data: 'b:menu' }]],
+      [[{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: 'b:menu' }]],
       signal,
     )
   }
@@ -4173,7 +4185,7 @@ export function apply(ctx, config) {
       }
     }
     if (failed.length > 0) {
-      await sendPlain(chat.chatId, `⚠️ ${tr('Could not send', 'Не удалось отправить')}:\n${failed.join('\n')}`.slice(0, MAX_TELEGRAM_TEXT), bridgeAbort.signal, chat.threadId)
+      await sendPlain(chat.chatId, `⚠️ ${tr('Could not send', 'Не удалось отправить', '发送失败')}:\n${failed.join('\n')}`.slice(0, MAX_TELEGRAM_TEXT), bridgeAbort.signal, chat.threadId)
         .catch((error) => reportError('forward-file', error))
     }
   }
@@ -4456,35 +4468,35 @@ export function apply(ctx, config) {
     const reply = (text, alert = true) => call('answerCallbackQuery', { callback_query_id: query.id, ...(text === undefined ? {} : { text, show_alert: alert }) }, signal, 5000).catch(() => {})
     const parsed = parseActionData(ref)
     const entry = parsed === undefined ? undefined : await actionStore.get(parsed.token)
-    if (entry === undefined) return reply(tr('These buttons are no longer known.', 'Эти кнопки больше не действуют.'))
+    if (entry === undefined) return reply(tr('These buttons are no longer known.', 'Эти кнопки больше не действуют.', '这些按钮已失效。'))
     if (entry.chatId !== chatId || entry.threadId !== threadId || entry.messageId !== query.message?.message_id) {
-      return reply(tr('These buttons belong to another message.', 'Эти кнопки относятся к другому сообщению.'))
+      return reply(tr('These buttons belong to another message.', 'Эти кнопки относятся к другому сообщению.', '这些按钮属于另一条消息。'))
     }
     if (entry.settled !== undefined) return reply(entry.settled.text)
     const button = parsed.index === undefined ? undefined : entry.buttons[parsed.index]
-    if (button === undefined) return reply(tr('Unknown button.', 'Неизвестная кнопка.'))
+    if (button === undefined) return reply(tr('Unknown button.', 'Неизвестная кнопка.', '未知按钮。'))
     if (entry.users.length > 0 && !entry.users.includes(String(query.from.id))) {
-      return reply(tr('Only the person this was sent to can answer it.', 'Ответить может только тот, кому это отправлено.'))
+      return reply(tr('Only the person this was sent to can answer it.', 'Ответить может только тот, кому это отправлено.', '只有收到这条消息的人才能作答。'))
     }
     if (pressing.has(parsed.token)) return reply()
     pressing.add(parsed.token)
     try {
       if (entry.expires !== undefined && Date.now() >= entry.expires) {
-        const text = tr('⌛ Expired', '⌛ Истекло')
+        const text = tr('⌛ Expired', '⌛ Истекло', '⌛ 已过期')
         await actionStore.settle(parsed.token, { outcome: 'expired', text })
         await call('editMessageReplyMarkup', { chat_id: chatId, message_id: entry.messageId, reply_markup: { inline_keyboard: outcomeKeyboard(parsed.token, text) } }, signal).catch((error) => reportError('action-edit', error))
-        return reply(tr('This has expired; nothing was decided.', 'Срок истёк; ничего не решено.'))
+        return reply(tr('This has expired; nothing was decided.', 'Срок истёк; ничего не решено.', '已过期，没有做任何处理。'))
       }
       const publisher = ctx.get('cronJobs')?.controller?.()
       if (publisher === undefined || typeof publisher.emit !== 'function') {
-        return reply(tr('The scheduler is not running, so nothing was decided. Try again in a minute.', 'Планировщик не запущен, ничего не решено. Попробуй через минуту.'))
+        return reply(tr('The scheduler is not running, so nothing was decided. Try again in a minute.', 'Планировщик не запущен, ничего не решено. Попробуй через минуту.', '调度器未运行，没有做任何处理。请稍后再试。'))
       }
       const principal = telegramUserPrincipal(query.from, { chatId, threadId, topic: state.topicNames?.[`${chatId}:${threadId}`] })
       try {
         publisher.emit({ channel: entry.event, source: 'telegram', key: `telegram-action-${parsed.token}`, data: pressEvent(entry, button, principal, Date.now()) })
       } catch (error) {
         reportError('action-emit', error)
-        return reply(tr(`Could not hand this on: ${messageOf(error)}`, `Не удалось передать: ${messageOf(error)}`))
+        return reply(tr(`Could not hand this on: ${messageOf(error)}`, `Не удалось передать: ${messageOf(error)}`, `无法转交：${messageOf(error)}`))
       }
       const who = principal.name ?? (principal.username === undefined ? principal.id : `@${principal.username}`)
       const text = `✓ ${button.label} · ${who}`
@@ -4526,9 +4538,9 @@ export function apply(ctx, config) {
         // Do not mask a concrete Telegram error behind the Threaded-mode hint:
         // BOT_FORUM_CREATE_FORBIDDEN and permission errors need their real text.
         if (/chat is not a forum|forum.*disabled|threaded mode/iu.test(detail)) {
-          throw new Error(tr('Enable Threaded mode in @BotFather → Bot Settings, then enable Topics in the bot chat (tap the bot name → Topics).', 'Включи Threaded mode в @BotFather → Bot Settings, затем включи Topics в чате с ботом (имя бота сверху → Topics).'))
+          throw new Error(tr('Enable Threaded mode in @BotFather → Bot Settings, then enable Topics in the bot chat (tap the bot name → Topics).', 'Включи Threaded mode в @BotFather → Bot Settings, затем включи Topics в чате с ботом (имя бота сверху → Topics).', '在 @BotFather → Bot Settings 里开启 Threaded mode，然后在机器人聊天里开启 Topics（点机器人名字 → Topics）。'))
         }
-        throw new Error(tr(`Telegram could not create a topic: ${detail}`, `Telegram не смог создать topic: ${detail}`))
+        throw new Error(tr(`Telegram could not create a topic: ${detail}`, `Telegram не смог создать topic: ${detail}`, `Telegram 无法创建主题：${detail}`))
       }
     }
     return undefined
@@ -4542,7 +4554,7 @@ export function apply(ctx, config) {
   async function sessionTitle(sessionId, header) {
     const title = await storedTitle(ctx, sessionId)
     if (title !== undefined) return title
-    const base = typeof header?.cwd === 'string' && header.cwd.length > 0 ? basename(header.cwd) : tr('Session', 'Сессия')
+    const base = typeof header?.cwd === 'string' && header.cwd.length > 0 ? basename(header.cwd) : tr('Session', 'Сессия', '会话')
     const date = typeof header?.createdAt === 'number'
       ? new Date(header.createdAt).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
       : ''
@@ -4612,7 +4624,7 @@ export function apply(ctx, config) {
       const delivered = await sendKeyboardMarkdown(
         chatId,
         record.threadId,
-        `📂 **${title}**\n\n${preview.length > 0 ? clipPreview(preview) : tr('No assistant messages yet.', 'Пока нет ответов ассистента.')}\n\n${tr('Send a message to continue this session.', 'Напиши сообщение, чтобы продолжить эту сессию.')}`,
+        `📂 **${title}**\n\n${preview.length > 0 ? clipPreview(preview) : tr('No assistant messages yet.', 'Пока нет ответов ассистента.', '还没有助手消息。')}\n\n${tr('Send a message to continue this session.', 'Напиши сообщение, чтобы продолжить эту сессию.', '发送一条消息继续这个会话。')}`,
         [],
         signal,
       )
@@ -4729,7 +4741,7 @@ export function apply(ctx, config) {
     state.threads[`${chatId}:${threadId}`] = sessionId
     await persistState()
     forgetChatState(chatId, threadId)
-    await send(chatId, `📂 ${tr('Session opened', 'Открыта сессия')} <code>${escapeHtml(sessionId)}</code>`, signal, threadId)
+    await send(chatId, `📂 ${tr('Session opened', 'Открыта сессия', '会话已打开')} <code>${escapeHtml(sessionId)}</code>`, signal, threadId)
     await deliverSessionTopic(record, chatId, signal)
     return record
   }
@@ -4768,11 +4780,11 @@ export function apply(ctx, config) {
   async function forkSessionFromMenu(sourceId, chatId, signal) {
     const controller = ctx.get('sessionController')
     if (controller === undefined || typeof controller.fork !== 'function') {
-      throw new Error(tr('Session forking is unavailable in this profile.', 'Форк сессий недоступен в этом профиле.'))
+      throw new Error(tr('Session forking is unavailable in this profile.', 'Форк сессий недоступен в этом профиле.', '这个配置（profile）不支持会话分叉。'))
     }
     const result = await controller.fork({ sessionId: sourceId })
     const forkId = typeof result === 'string' ? result : result?.sessionId
-    if (typeof forkId !== 'string' || forkId.length === 0) throw new Error(tr('Fork returned no session id.', 'Форк не вернул id сессии.'))
+    if (typeof forkId !== 'string' || forkId.length === 0) throw new Error(tr('Fork returned no session id.', 'Форк не вернул id сессии.', '分叉没有返回会话 id。'))
     return createForkTopic(forkId, chatId, await nextForkTitle(sourceId), signal)
   }
 
@@ -4789,12 +4801,12 @@ export function apply(ctx, config) {
       text: `📁 ${shortLabel(workspace.title || workspace.path, 44)}`,
       callback_data: `w:${workspace.id}`,
     }])
-    rows.push([{ text: tr('🌐 All sessions', '🌐 Все сессии'), callback_data: 'w:all' }])
+    rows.push([{ text: tr('🌐 All sessions', '🌐 Все сессии', '🌐 全部会话'), callback_data: 'w:all' }])
     await renderMenu(
       chatId,
       threadId,
       messageId,
-      `<b>DSH sessions</b>\n\n${tr('Choose a workspace or open all sessions.', 'Выбери workspace или открой все сессии.')}`,
+      `<b>DSH sessions</b>\n\n${tr('Choose a workspace or open all sessions.', 'Выбери workspace или открой все сессии.', '选择工作区，或打开全部会话。')}`,
       rows,
       signal,
     )
@@ -4825,7 +4837,7 @@ export function apply(ctx, config) {
   async function showSessions(chatId, threadId, workspaceRef, signal, messageId) {
     const query = ctx.get('sessionQuery')
     if (query === undefined) {
-      await send(chatId, tr('sessionQuery is unavailable in this profile.', 'sessionQuery недоступен в этом профиле.'), signal, threadId)
+      await send(chatId, tr('sessionQuery is unavailable in this profile.', 'sessionQuery недоступен в этом профиле.', '这个配置不支持 sessionQuery。'), signal, threadId)
       return
     }
     const registry = ctx.get('workspaceRegistry')
@@ -4833,7 +4845,7 @@ export function apply(ctx, config) {
     const matching = await sessionsInWorkspace(ctx, workspace, 12, signal)
     const rows = []
     if (workspace !== undefined) {
-      rows.push([{ text: tr('➕ New session in this workspace', '➕ Новая сессия в этом workspace'), callback_data: `n:${workspace.id}` }])
+      rows.push([{ text: tr('➕ New session in this workspace', '➕ Новая сессия в этом workspace', '➕ 在此工作区新建会话'), callback_data: `n:${workspace.id}` }])
     }
     for (const record of matching) {
       const title = await sessionTitle(record.header.id, record.header)
@@ -4842,13 +4854,13 @@ export function apply(ctx, config) {
         callback_data: `s:${workspaceCode(workspaceRef)}:${record.header.id}`,
       }])
     }
-    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад'), callback_data: 'w:root' }])
-    const label = workspace === undefined ? tr('All sessions', 'Все сессии') : workspace.title
+    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: 'w:root' }])
+    const label = workspace === undefined ? tr('All sessions', 'Все сессии', '全部会话') : workspace.title
     await renderMenu(
       chatId,
       threadId,
       messageId,
-      `<b>${escapeHtml(label)}</b>\n\n${matching.length === 0 ? tr('No sessions.', 'Сессий нет.') : `${tr('Found', 'Найдено')}: ${matching.length}`}`,
+      `<b>${escapeHtml(label)}</b>\n\n${matching.length === 0 ? tr('No sessions.', 'Сессий нет.', '没有会话。') : `${tr('Found', 'Найдено', '找到')}: ${matching.length}`}`,
       rows,
       signal,
     )
@@ -4869,25 +4881,25 @@ export function apply(ctx, config) {
     const title = await sessionTitle(sessionId, record?.header)
     const text =
       `**${title}**\n` +
-      `${tr('Workspace', 'Workspace')}: \`${String(record?.header.cwd ?? 'unknown').replaceAll('`', '\\`')}\`\n` +
-      `${tr('Status', 'Статус')}: ${record?.live ? tr('live', 'активна') : tr('persisted', 'сохранена')}\n\n` +
-      `${preview.length > 0 ? clipPreview(preview) : tr('No assistant messages yet.', 'Пока нет ответов ассистента.')}`
+      `${tr('Workspace', 'Workspace', '工作区')}: \`${String(record?.header.cwd ?? 'unknown').replaceAll('`', '\\`')}\`\n` +
+      `${tr('Status', 'Статус', '状态')}: ${record?.live ? tr('live', 'активна', '运行中') : tr('persisted', 'сохранена', '已保存')}\n\n` +
+      `${preview.length > 0 ? clipPreview(preview) : tr('No assistant messages yet.', 'Пока нет ответов ассистента.', '还没有助手消息。')}`
     const workspace = ctx.get('workspaceRegistry')?.list()
       ?.find((entry) => entry.path === record?.header.cwd)
     const rows = []
     if (workspace !== undefined) {
-      rows.push([{ text: tr('➕ New session in this workspace', '➕ Новая сессия в этом workspace'), callback_data: `n:${workspace.id}` }])
+      rows.push([{ text: tr('➕ New session in this workspace', '➕ Новая сессия в этом workspace', '➕ 在此工作区新建会话'), callback_data: `n:${workspace.id}` }])
     }
     rows.push([{
-      text: tr('▶️ Continue in Telegram', '▶️ Продолжить в Telegram'),
+      text: tr('▶️ Continue in Telegram', '▶️ Продолжить в Telegram', '▶️ 在 Telegram 继续'),
       callback_data: `c:${sessionId}`,
     }])
     rows.push([{
-      text: tr('🔀 Continue in Telegram fork', '🔀 Продолжить в Telegram fork'),
+      text: tr('🔀 Continue in Telegram fork', '🔀 Продолжить в Telegram fork', '🔀 在 Telegram 分叉中继续'),
       callback_data: `f:${sessionId}`,
     }])
     rows.push([{
-      text: tr('⬅️ Back', '⬅️ Назад'),
+      text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'),
       callback_data: `w:${workspaceRef}`,
     }])
     await renderMenuMarkdown(chatId, threadId, messageId, text, rows, signal)
@@ -4907,7 +4919,7 @@ export function apply(ctx, config) {
     const data = String(query.data ?? '')
     await publishStatus({ lastCallback: data, lastCallbackAt: Date.now() })
     if (!userAllowed(from, allowedUsersOf(config))) {
-      await call('answerCallbackQuery', { callback_query_id: query.id, text: tr('Access denied', 'Нет доступа'), show_alert: true }, signal, 5000).catch(() => {})
+      await call('answerCallbackQuery', { callback_query_id: query.id, text: tr('Access denied', 'Нет доступа', '无权访问'), show_alert: true }, signal, 5000).catch(() => {})
       return
     }
     if (chat.type === 'private') rememberDirectChat(chat.id)
@@ -4925,11 +4937,11 @@ export function apply(ctx, config) {
         const [action, id] = ref.split(':')
         const pending = pendingApprovals.get(id)
         if (pending === undefined) {
-          await send(chat.id, tr('This approval request is already closed.', 'Этот запрос уже закрыт.'), signal, threadId)
+          await send(chat.id, tr('This approval request is already closed.', 'Этот запрос уже закрыт.', '这个审批请求已经结束。'), signal, threadId)
           return
         }
         if (pending.chatId !== chat.id || pending.threadId !== threadId) {
-          await send(chat.id, tr('This approval request belongs to another topic.', 'Этот запрос относится к другому topic.'), signal, threadId)
+          await send(chat.id, tr('This approval request belongs to another topic.', 'Этот запрос относится к другому topic.', '这个审批请求属于另一个主题。'), signal, threadId)
           return
         }
         settleApproval(id, action === 'y' ? 'allowed-once' : 'rejected')
@@ -4942,7 +4954,7 @@ export function apply(ctx, config) {
       if (prefix === 'o') {
         const chatState = await chatFor(chat.id, threadId)
         if (typeof chatState.sessionId !== 'string') {
-          await send(chat.id, tr('This topic is not bound to a session.', 'Этот topic не привязан к сессии.'), signal, threadId)
+          await send(chat.id, tr('This topic is not bound to a session.', 'Этот topic не привязан к сессии.', '这个主题还没有绑定会话。'), signal, threadId)
           return
         }
         if (ref === 'model') await showModelMenu(chatState, signal, query.message.message_id)
@@ -4959,7 +4971,7 @@ export function apply(ctx, config) {
       if (prefix === 'pp' || prefix === 'mp') {
         const chatState = await chatFor(chat.id, threadId)
         if (typeof chatState.sessionId !== 'string') {
-          await send(chat.id, tr('This topic is not bound to a session.', 'Этот topic не привязан к сессии.'), signal, threadId)
+          await send(chat.id, tr('This topic is not bound to a session.', 'Этот topic не привязан к сессии.', '这个主题还没有绑定会话。'), signal, threadId)
           return
         }
         if (prefix === 'pp') {
@@ -4973,7 +4985,7 @@ export function apply(ctx, config) {
       if (prefix === 'ms' || prefix === 'e' || prefix === 'p') {
         const chatState = await chatFor(chat.id, threadId)
         if (typeof chatState.sessionId !== 'string') {
-          await send(chat.id, tr('This topic is not bound to a session.', 'Этот topic не привязан к сессии.'), signal, threadId)
+          await send(chat.id, tr('This topic is not bound to a session.', 'Этот topic не привязан к сессии.', '这个主题还没有绑定会话。'), signal, threadId)
           return
         }
         if (prefix === 'ms') {
@@ -4981,7 +4993,7 @@ export function apply(ctx, config) {
           // still offered, never a stale or guessed one.
           const found = modelByKey(await modelCatalog.load(true), ref)
           if (found === undefined) {
-            await send(chat.id, tr('That model is no longer available. Open the model menu again.', 'Эта модель больше недоступна. Открой меню моделей заново.'), signal, threadId)
+            await send(chat.id, tr('That model is no longer available. Open the model menu again.', 'Эта модель больше недоступна. Открой меню моделей заново.', '该模型已不可用，请重新打开模型菜单。'), signal, threadId)
             return
           }
           await selectModel(chatState, pickedSelection(await currentModel(chatState), found.group.id, found.model))
@@ -4991,7 +5003,7 @@ export function apply(ctx, config) {
           const model = findModel(catalog, current)?.model
           const choice = effortChoices(model, defaultEffortLabel()).find((entry) => (entry.id ?? '-') === ref)
           if (current === undefined || choice === undefined) {
-            await send(chat.id, tr('Unknown effort.', 'Неизвестный effort.'), signal, threadId)
+            await send(chat.id, tr('Unknown effort.', 'Неизвестный effort.', '未知的推理强度。'), signal, threadId)
             return
           }
           await selectModel(chatState, { provider: current.provider, model: current.model, ...(choice.id === undefined ? {} : { reasoningEffort: choice.id }) })
@@ -5002,7 +5014,7 @@ export function apply(ctx, config) {
             service.set(agent.session, ref)
             chatState.permission = ref
           } else if (!applyPermissionFallback(chatState, agent, ref)) {
-            await send(chat.id, tr('Failed to apply the access mode.', 'Не удалось применить режим доступа.'), signal, threadId)
+            await send(chat.id, tr('Failed to apply the access mode.', 'Не удалось применить режим доступа.', '应用权限模式失败。'), signal, threadId)
             return
           }
           await persistPermission(chatState)
@@ -5014,7 +5026,7 @@ export function apply(ctx, config) {
         const chatState = await chatFor(chat.id, threadId)
         if (isAllThread(threadId)) return
         if (chatState.busy) {
-          await send(chat.id, tr('Stop the current task first.', 'Сначала останови текущую задачу.'), signal, threadId)
+          await send(chat.id, tr('Stop the current task first.', 'Сначала останови текущую задачу.', '请先停止当前任务。'), signal, threadId)
           return
         }
         if (prefix === 'tr') {
@@ -5027,7 +5039,7 @@ export function apply(ctx, config) {
         }
         const workspace = ctx.get('workspaceRegistry')?.get(ref)
         if (typeof workspace?.path !== 'string' || workspace.path.length === 0) {
-          await send(chat.id, tr('Workspace not found. Send /workspace again.', 'Workspace не найден. Отправь /workspace снова.'), signal, threadId)
+          await send(chat.id, tr('Workspace not found. Send /workspace again.', 'Workspace не найден. Отправь /workspace снова.', '找不到工作区，请重新发送 /workspace。'), signal, threadId)
           return
         }
         if (prefix === 'tw') await showTopicSessionPicker(chatState, workspace, signal, query.message.message_id)
@@ -5051,7 +5063,7 @@ export function apply(ctx, config) {
         const registry = ctx.get('workspaceRegistry')
         const target = registry?.get(ref)?.path
         if (typeof target !== 'string' || target.length === 0) {
-          await send(chat.id, tr('Workspace not found. Open /sessions again.', 'Workspace не найден. Открой /sessions заново.'), signal, threadId)
+          await send(chat.id, tr('Workspace not found. Open /sessions again.', 'Workspace не найден. Открой /sessions заново.', '找不到工作区，请重新打开 /sessions。'), signal, threadId)
           return
         }
         await createNewSessionTopic(chat.id, threadId, signal, target)
@@ -5060,14 +5072,14 @@ export function apply(ctx, config) {
       if (prefix === 't') {
         const record = await openNewTopicForSession(ref, chat.id, signal)
         if (record === undefined) {
-          await send(chat.id, tr('Failed to create a new topic. Check Topics in chat settings.', 'Не удалось создать новый topic. Проверь Topics в настройках чата.'), signal, threadId)
+          await send(chat.id, tr('Failed to create a new topic. Check Topics in chat settings.', 'Не удалось создать новый topic. Проверь Topics в настройках чата.', '新建主题失败，请检查聊天设置里的 Topics。'), signal, threadId)
           return
         }
         await editKeyboard(
           chat.id,
           threadId,
           query.message.message_id,
-          `✅ ${tr('New topic for session', 'Новый topic для сессии')} «${escapeHtml(record.title)}».`,
+          `✅ ${tr('New topic for session', 'Новый topic для сессии', '会话的新主题')} «${escapeHtml(record.title)}».`,
           [],
           signal,
         )
@@ -5076,14 +5088,14 @@ export function apply(ctx, config) {
       if (prefix === 'f') {
         const record = await forkSessionFromMenu(ref, chat.id, signal)
         if (record === undefined) {
-          await send(chat.id, tr('Failed to create a fork topic. Check Topics in chat settings.', 'Не удалось создать fork-topic. Проверь Topics в настройках чата.'), signal, threadId)
+          await send(chat.id, tr('Failed to create a fork topic. Check Topics in chat settings.', 'Не удалось создать fork-topic. Проверь Topics в настройках чата.', '创建分叉主题失败，请检查聊天设置里的 Topics。'), signal, threadId)
           return
         }
         await editKeyboard(
           chat.id,
           threadId,
           query.message.message_id,
-          `✅ ${tr('Session forked in topic', 'Сессия форкнута в topic')} «${escapeHtml(record.title)}».`,
+          `✅ ${tr('Session forked in topic', 'Сессия форкнута в topic', '会话已在主题中分叉')} «${escapeHtml(record.title)}».`,
           [],
           signal,
         )
@@ -5103,20 +5115,20 @@ export function apply(ctx, config) {
         }
         const record = await openNewTopicForSession(ref, chat.id, signal)
         if (record === undefined) {
-          await send(chat.id, tr('Failed to create a topic. Check Topics in chat settings.', 'Не удалось создать topic. Проверь Topics в настройках чата.'), signal, threadId)
+          await send(chat.id, tr('Failed to create a topic. Check Topics in chat settings.', 'Не удалось создать topic. Проверь Topics в настройках чата.', '创建主题失败，请检查聊天设置里的 Topics。'), signal, threadId)
           return
         }
         await editKeyboard(
           chat.id,
           threadId,
           query.message.message_id,
-          `✅ ${tr('Session opened in topic', 'Сессия открыта в topic')} «${escapeHtml(record.title)}».`,
+          `✅ ${tr('Session opened in topic', 'Сессия открыта в topic', '会话已在主题中打开')} «${escapeHtml(record.title)}».`,
           [],
           signal,
         )
         return
       }
-      await send(chat.id, tr('Unknown button. Open /sessions again.', 'Неизвестная кнопка. Открой /sessions заново.'), signal, threadId)
+      await send(chat.id, tr('Unknown button. Open /sessions again.', 'Неизвестная кнопка. Открой /sessions заново.', '未知按钮，请重新打开 /sessions。'), signal, threadId)
     } catch (error) {
       const detail = messageOf(error)
       await publishStatus({ lastCallbackError: detail, lastErrorKind: classifyError(error), lastErrorScope: 'callback' })
@@ -5137,7 +5149,7 @@ export function apply(ctx, config) {
     await publishStatus({ lastCreateTopic: { initialText: initialText.slice(0, 160), controlThreadId } })
     // A command must never be forwarded into a new session as a prompt.
     if (initialText.trim().startsWith('/')) {
-      await send(chatId, tr('Unknown command. /help lists commands.', 'Неизвестная команда. /help — список.'), signal, controlThreadId)
+      await send(chatId, tr('Unknown command. /help lists commands.', 'Неизвестная команда. /help — список.', '未知命令。/help 可以查看命令列表。'), signal, controlThreadId)
       return
     }
     let threadId
@@ -5148,7 +5160,7 @@ export function apply(ctx, config) {
       return
     }
     if (threadId === undefined) {
-      await send(chatId, tr('Failed to create a topic.', 'Не удалось создать topic.'), signal, controlThreadId)
+      await send(chatId, tr('Failed to create a topic.', 'Не удалось создать topic.', '创建主题失败。'), signal, controlThreadId)
       return
     }
     const chatState = await chatFor(chatId, threadId)
@@ -5158,7 +5170,7 @@ export function apply(ctx, config) {
       await sendKeyboard(
         chatId,
         threadId,
-        tr('🆕 New DSH session. Send the first message.', '🆕 Новая DSH-сессия. Напиши первое сообщение.'),
+        tr('🆕 New DSH session. Send the first message.', '🆕 Новая DSH-сессия. Напиши первое сообщение.', '🆕 新的 DSH 会话。发送第一条消息开始。'),
         [],
         signal,
       )
@@ -5276,9 +5288,9 @@ export function apply(ctx, config) {
     }
     await send(
       chatState.chatId,
-      `🆕 ${tr('New session started in this topic.', 'В этом топике начата новая сессия.')}` +
+      `🆕 ${tr('New session started in this topic.', 'В этом топике начата новая сессия.', '已在此主题开始新会话。')}` +
         (typeof previousId === 'string'
-          ? `\n${tr('The previous session stays in DSH', 'Предыдущая сессия осталась в DSH')}: <code>${escapeHtml(previousId)}</code>`
+          ? `\n${tr('The previous session stays in DSH', 'Предыдущая сессия осталась в DSH', '原会话保留在 DSH 里')}: <code>${escapeHtml(previousId)}</code>`
           : ''),
       signal,
       chatState.threadId,
@@ -5303,7 +5315,7 @@ export function apply(ctx, config) {
       chatState.chatId,
       chatState.threadId,
       messageId,
-      `<b>${tr('Which workspace should this topic use?', 'Какой workspace использовать в этом топике?')}</b>`,
+      `<b>${tr('Which workspace should this topic use?', 'Какой workspace использовать в этом топике?', '这个主题使用哪个工作区？')}</b>`,
       rows,
       signal,
     )
@@ -5318,7 +5330,7 @@ export function apply(ctx, config) {
    */
   async function showTopicSessionPicker(chatState, workspace, signal, messageId) {
     const records = await sessionsInWorkspace(ctx, workspace, 8, signal)
-    const rows = [[{ text: tr('🆕 New session', '🆕 Новая сессия'), callback_data: `tn:${workspace.id}` }]]
+    const rows = [[{ text: tr('🆕 New session', '🆕 Новая сессия', '🆕 新会话'), callback_data: `tn:${workspace.id}` }]]
     for (const record of records) {
       const id = record.header.id
       const title = await sessionTitle(id, record.header)
@@ -5327,15 +5339,15 @@ export function apply(ctx, config) {
       const mark = boundHere ? '✅' : boundElsewhere ? '🔗' : record.live ? '🟢' : '⚪'
       rows.push([{ text: `${mark} ${shortLabel(title, 44)}`, callback_data: `tb:${id}` }])
     }
-    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад'), callback_data: 'tr:' }])
+    rows.push([{ text: tr('⬅️ Back', '⬅️ Назад', '⬅️ 返回'), callback_data: 'tr:' }])
     await renderMenu(
       chatState.chatId,
       chatState.threadId,
       messageId,
       `<b>${escapeHtml(workspace.title || basename(workspace.path))}</b>\n\n` +
-        tr('Start a new session, or continue an existing one in this topic.', 'Начни новую сессию или продолжи существующую в этом топике.') +
+        tr('Start a new session, or continue an existing one in this topic.', 'Начни новую сессию или продолжи существующую в этом топике.', '在此主题开始新会话，或继续已有会话。') +
         (records.some((record) => Object.entries(state.threads).some(([key, bound]) => bound === record.header.id && key !== chatState.key))
-          ? `\n🔗 ${tr('is bound to another topic and moves here.', 'привязана к другому топику и переедет сюда.')}`
+          ? `\n🔗 ${tr('is bound to another topic and moves here.', 'привязана к другому топику и переедет сюда.', '已绑定到另一个主题，将移到这里。')}`
           : ''),
       rows,
       signal,
@@ -5357,7 +5369,7 @@ export function apply(ctx, config) {
       return
     }
     if (chatState.bindPickerShown === true) {
-      await send(chatState.chatId, tr('Choose a workspace above first; your message is sent after that.', 'Сначала выбери workspace выше; сообщение отправится после этого.'), signal, chatState.threadId)
+      await send(chatState.chatId, tr('Choose a workspace above first; your message is sent after that.', 'Сначала выбери workspace выше; сообщение отправится после этого.', '请先在上面选择工作区，之后会发送你的消息。'), signal, chatState.threadId)
       return
     }
     chatState.bindPickerShown = true
@@ -5376,12 +5388,12 @@ export function apply(ctx, config) {
     if (typeof target.sessionId === 'string') {
       const otherBusy = [...chats.values()].some((other) => other !== chatState && other.sessionId === target.sessionId && other.busy)
       if (otherBusy) {
-        await send(chatState.chatId, tr('That session is working in another topic. Try again when it finishes.', 'Эта сессия сейчас работает в другом топике. Попробуй, когда она закончит.'), signal, chatState.threadId)
+        await send(chatState.chatId, tr('That session is working in another topic. Try again when it finishes.', 'Эта сессия сейчас работает в другом топике. Попробуй, когда она закончит.', '该会话正在另一个主题里工作，等它结束后再试。'), signal, chatState.threadId)
         return
       }
     }
     if (typeof target.sessionId === 'string' && target.sessionId === chatState.sessionId) {
-      if (messageId !== undefined) await editKeyboard(chatState.chatId, chatState.threadId, messageId, `✅ ${tr('This topic already uses that session.', 'Этот топик уже использует эту сессию.')}`, [], signal)
+      if (messageId !== undefined) await editKeyboard(chatState.chatId, chatState.threadId, messageId, `✅ ${tr('This topic already uses that session.', 'Этот топик уже использует эту сессию.', '这个主题已经在用该会话。')}`, [], signal)
       return
     }
     releaseTopic(chatState, false)
@@ -5399,11 +5411,11 @@ export function apply(ctx, config) {
       chatState.cwd = target.cwd
       await persistState()
       await ensureAgent(chatState)
-      label = tr('New session', 'Новая сессия')
+      label = tr('New session', 'Новая сессия', '新会话')
     }
     chatState.bindPickerShown = false
     const where = typeof chatState.cwd === 'string' ? basename(chatState.cwd) : '?'
-    const text = `✅ <b>${escapeHtml(label)}</b>\n${tr('Workspace', 'Workspace')}: <code>${escapeHtml(where)}</code>`
+    const text = `✅ <b>${escapeHtml(label)}</b>\n${tr('Workspace', 'Workspace', '工作区')}: <code>${escapeHtml(where)}</code>`
     if (messageId === undefined || !await editKeyboard(chatState.chatId, chatState.threadId, messageId, text, [], signal)) {
       await send(chatState.chatId, text, signal, chatState.threadId)
     }
@@ -5487,7 +5499,7 @@ export function apply(ctx, config) {
           chat.id,
           tr(
             `Setup mode.\nYour user id: <code>${from.id}</code>\nYour chat id: <code>${chat.id}</code>\n\nAdd the user id to <b>Settings → Telegram → Allowed users</b>, then press Restart.\n\nBefore opening sessions, enable <b>Threaded mode</b> in @BotFather → Bot Settings.`,
-            `Режим настройки.\nТвой user id: <code>${from.id}</code>\nТвой chat id: <code>${chat.id}</code>\n\nДобавь user id в <b>Settings → Telegram → Allowed users</b> и нажми Restart.\n\nПеред открытием сессий включи <b>Threaded mode</b> в @BotFather → Bot Settings.`,
+            `Режим настройки.\nТвой user id: <code>${from.id}</code>\nТвой chat id: <code>${chat.id}</code>\n\nДобавь user id в <b>Settings → Telegram → Allowed users</b> и нажми Restart.\n\nПеред открытием сессий включи <b>Threaded mode</b> в @BotFather → Bot Settings.`, `设置模式。\n你的 user id：<code>${from.id}</code>\n你的 chat id：<code>${chat.id}</code>\n\n把这个 user id 填进 <b>设置 → Telegram → 允许的用户</b>，然后按“重启机器人”。\n\n打开会话之前，先在 @BotFather → Bot Settings 里开启 <b>Threaded mode</b>。`,
           ),
           signal,
           threadId,
@@ -5520,7 +5532,7 @@ export function apply(ctx, config) {
     if (hasAttachment || forwarded) {
       // A file in All follows the same path as text: create one session topic.
       if (hasAttachment && !inSession && !isAllThread(threadId)) {
-        await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.'), signal, threadId)
+        await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.', '请先打开一个会话：/sessions。'), signal, threadId)
         return
       }
       try {
@@ -5550,22 +5562,22 @@ export function apply(ctx, config) {
     }
 
     if (text.startsWith('🤖 Model:')) {
-      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.'), signal, threadId)
+      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.', '请先打开一个会话：/sessions。'), signal, threadId)
       else await showModelMenu(chatState, signal)
       return
     }
     if (text.startsWith('🧠 Effort:')) {
-      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.'), signal, threadId)
+      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.', '请先打开一个会话：/sessions。'), signal, threadId)
       else await showEffortMenu(chatState, signal)
       return
     }
     if (text.startsWith('🛡 Mode:')) {
-      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.'), signal, threadId)
+      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.', '请先打开一个会话：/sessions。'), signal, threadId)
       else await showModeMenu(chatState, signal)
       return
     }
     if (text.startsWith('📚 Context:')) {
-      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.'), signal, threadId)
+      if (!inSession) await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.', '请先打开一个会话：/sessions。'), signal, threadId)
       else await showContext(chatState, signal)
       return
     }
@@ -5574,18 +5586,18 @@ export function apply(ctx, config) {
       await send(
         chat.id,
         `<b>DeepSeek Harness Telegram bot</b>\n\n` +
-          `✅ <b>${tr('Telegram bot enabled', 'Telegram-бот включён')}</b>\n` +
-          `${tr('Connected as', 'Подключён как')} @${me?.username ?? 'unknown'}.\n` +
+          `✅ <b>${tr('Telegram bot enabled', 'Telegram-бот включён', 'Telegram 机器人已启用')}</b>\n` +
+          `${tr('Connected as', 'Подключён как', '已连接为')} @${me?.username ?? 'unknown'}.\n` +
           `Your user id: <code>${from.id}</code>\n` +
           `This chat id: <code>${chat.id}</code>\n` +
-          `${tr('Topic', 'Топик')}: <code>${threadId ?? 0}</code>\n\n` +
+          `${tr('Topic', 'Топик', '主题')}: <code>${threadId ?? 0}</code>\n\n` +
           (inSession
-            ? `${tr('Current session', 'Текущая сессия')}: <code>${chatState.sessionId}</code>\n`
+            ? `${tr('Current session', 'Текущая сессия', '当前会话')}: <code>${chatState.sessionId}</code>\n`
             : isAllThread(threadId)
-              ? `${tr('To start a conversation, create a topic and send a message in it, or just send a message here in All: Telegram makes a topic for it. In the topic, pick the workspace, then a new session or an existing one. /sessions opens existing sessions in new topics.', 'Чтобы начать разговор, создай топик и напиши в него, или просто напиши здесь, в All: Telegram сам создаст для сообщения топик. В топике выбери workspace, затем новую или существующую сессию. /sessions открывает существующие сессии в новых топиках.')}\n`
-              : `${tr('This topic has no session yet. Send a message to choose a workspace.', 'У этого топика ещё нет сессии. Напиши сообщение, чтобы выбрать workspace.')}\n`) +
-          `\n<b>${tr('First run', 'Первый запуск')}:</b> @BotFather → Bot Settings → <b>Threaded mode</b> → ${tr('Enable', 'Включить')}.\n` +
-          `${tr('Commands', 'Команды')}: /sessions, /new, /workspace, /current, /menu, /rename, /topic, /fork, /last, /agents, /clear, /stop, /restart, /status, /id, /ping, /goal${extensions.commands().map((entry) => `, /${entry.command}`).join('')}.`,
+              ? `${tr('To start a conversation, create a topic and send a message in it, or just send a message here in All: Telegram makes a topic for it. In the topic, pick the workspace, then a new session or an existing one. /sessions opens existing sessions in new topics.', 'Чтобы начать разговор, создай топик и напиши в него, или просто напиши здесь, в All: Telegram сам создаст для сообщения топик. В топике выбери workspace, затем новую или существующую сессию. /sessions открывает существующие сессии в новых топиках.', '想开始对话，可以新建一个主题并在里面发消息，也可以直接在这里（All）发消息：Telegram 会为它建一个主题。进入主题后先选工作区，再选新会话或已有会话。/sessions 会在新主题里打开已有会话。')}\n`
+              : `${tr('This topic has no session yet. Send a message to choose a workspace.', 'У этого топика ещё нет сессии. Напиши сообщение, чтобы выбрать workspace.', '这个主题还没有会话。发一条消息来选择工作区。')}\n`) +
+          `\n<b>${tr('First run', 'Первый запуск', '首次使用')}:</b> @BotFather → Bot Settings → <b>Threaded mode</b> → ${tr('Enable', 'Включить', '开启')}.\n` +
+          `${tr('Commands', 'Команды', '命令')}: /sessions, /new, /workspace, /current, /menu, /rename, /topic, /fork, /last, /agents, /clear, /stop, /restart, /status, /id, /ping, /goal${extensions.commands().map((entry) => `, /${entry.command}`).join('')}.`,
         signal,
         threadId,
       )
@@ -5604,7 +5616,7 @@ export function apply(ctx, config) {
     if (command === '/id') {
       await send(
         chat.id,
-        `${tr('User', 'Пользователь')}: <code>${from.id}</code>\n${tr('Chat', 'Чат')}: <code>${chat.id}</code>\n${tr('Topic', 'Топик')}: <code>${threadId ?? 0}</code>`,
+        `${tr('User', 'Пользователь', '用户')}: <code>${from.id}</code>\n${tr('Chat', 'Чат', '聊天')}: <code>${chat.id}</code>\n${tr('Topic', 'Топик', '主题')}: <code>${threadId ?? 0}</code>`,
         signal,
         threadId,
       )
@@ -5615,7 +5627,7 @@ export function apply(ctx, config) {
       if (sub === 'delete') {
         const target = parts.slice(2).join(' ').trim()
         if (target.length === 0) {
-          await send(chat.id, tr('Usage: <code>/topic delete &lt;name|thread id&gt;</code>', 'Использование: <code>/topic delete &lt;имя|thread id&gt;</code>'), signal, threadId)
+          await send(chat.id, tr('Usage: <code>/topic delete &lt;name|thread id&gt;</code>', 'Использование: <code>/topic delete &lt;имя|thread id&gt;</code>', '用法：<code>/topic delete &lt;名称|thread id&gt;</code>'), signal, threadId)
           return
         }
         let resolved
@@ -5626,24 +5638,24 @@ export function apply(ctx, config) {
           return
         }
         if (isAllThread(resolved.threadId)) {
-          await send(chat.id, tr('The All topic cannot be deleted.', 'Топик All удалить нельзя.'), signal, threadId)
+          await send(chat.id, tr('The All topic cannot be deleted.', 'Топик All удалить нельзя.', 'All 主题不能删除。'), signal, threadId)
           return
         }
         const replyThread = resolved.threadId === threadId ? undefined : threadId
         try {
           await call('deleteForumTopic', { chat_id: chat.id, message_thread_id: resolved.threadId }, signal)
           forgetGoneTopic(chat.id, resolved.threadId, '/topic delete')
-          await send(chat.id, `🗑 ${tr('Topic deleted', 'Topic удалён')}: <b>${escapeHtml(resolved.name ?? String(resolved.threadId))}</b>`, signal, replyThread)
+          await send(chat.id, `🗑 ${tr('Topic deleted', 'Topic удалён', '主题已删除')}: <b>${escapeHtml(resolved.name ?? String(resolved.threadId))}</b>`, signal, replyThread)
         } catch (error) {
           const detail = messageOf(error)
           if (isTopicGone(detail)) {
             forgetGoneTopic(chat.id, resolved.threadId, '/topic delete')
             await send(
               chat.id,
-              `🗑 ${tr('Topic was already deleted by Telegram', 'Telegram уже удалил topic')}: <b>${escapeHtml(resolved.name ?? String(resolved.threadId))}</b>\n` +
+              `🗑 ${tr('Topic was already deleted by Telegram', 'Telegram уже удалил topic', '主题已被 Telegram 删除')}: <b>${escapeHtml(resolved.name ?? String(resolved.threadId))}</b>\n` +
                 tr(
                   'If it still shows in the Telegram client, clear the client cache or delete it from another official client. Bot API cannot remove a topic that reports TOPIC_ID_INVALID.',
-                  'Если он всё ещё виден в клиенте — очисти кэш Telegram или удали его из другого официального клиента. Bot API не может удалить topic, который отвечает TOPIC_ID_INVALID.',
+                  'Если он всё ещё виден в клиенте — очисти кэш Telegram или удали его из другого официального клиента. Bot API не может удалить topic, который отвечает TOPIC_ID_INVALID.', '如果客户端里还显示，清理客户端缓存，或用另一个官方客户端删除。Bot API 无法删除返回 TOPIC_ID_INVALID 的主题。',
                 ),
               signal,
               replyThread,
@@ -5659,22 +5671,22 @@ export function apply(ctx, config) {
           .filter((key) => key.startsWith(`${chat.id}:`))
           .filter((key) => !isAllThread(Number(key.slice(String(chat.id).length + 1)))))
         if (keys.size === 0) {
-          await send(chat.id, tr('No known topics to delete.', 'Известных topic для удаления нет.'), signal, threadId)
+          await send(chat.id, tr('No known topics to delete.', 'Известных topic для удаления нет.', '没有可删除的已知主题。'), signal, threadId)
           return
         }
         if ((parts[2] ?? '').toLowerCase() !== 'confirm') {
           await send(
             chat.id,
-            `⚠️ ${tr('This deletes', 'Это удалит')} <b>${keys.size}</b> ${tr('topics and all their messages.', 'topic и все сообщения в них.')}
+            `⚠️ ${tr('This deletes', 'Это удалит', '将删除')} <b>${keys.size}</b> ${tr('topics and all their messages.', 'topic и все сообщения в них.', '个主题及其全部消息。')}
 ` +
-              tr('Send <code>/topic wipe confirm</code> to continue.', 'Отправь <code>/topic wipe confirm</code>, чтобы продолжить.'),
+              tr('Send <code>/topic wipe confirm</code> to continue.', 'Отправь <code>/topic wipe confirm</code>, чтобы продолжить.', '发送 <code>/topic wipe confirm</code> 继续。'),
             signal,
             threadId,
           )
           return
         }
         // Answer in All: the command's own topic may be one of the deleted ones.
-        await send(chat.id, `🧹 ${tr('Deleting', 'Удаляю')} ${keys.size} ${tr('topics…', 'topic…')}`, signal, undefined)
+        await send(chat.id, `🧹 ${tr('Deleting', 'Удаляю', '正在删除')} ${keys.size} ${tr('topics…', 'topic…', '个主题…')}`, signal, undefined)
         let deleted = 0
         const failed = []
         for (const key of keys) {
@@ -5690,19 +5702,19 @@ export function apply(ctx, config) {
         }
         await send(
           chat.id,
-          `🗑 ${tr('Deleted', 'Удалено')}: ${deleted}` +
+          `🗑 ${tr('Deleted', 'Удалено', '已删除')}: ${deleted}` +
             (failed.length === 0 ? '' : `
-⚠️ ${tr('Failed', 'Не удалось')}: ${failed.join(', ')}`),
+⚠️ ${tr('Failed', 'Не удалось', '失败')}: ${failed.join(', ')}`),
           signal,
           undefined,
         )
         return
       }
-      await send(chat.id, tr('Usage: <code>/topic delete &lt;name&gt;</code> or <code>/topic wipe</code>', 'Использование: <code>/topic delete &lt;имя&gt;</code> или <code>/topic wipe</code>'), signal, threadId)
+      await send(chat.id, tr('Usage: <code>/topic delete &lt;name&gt;</code> or <code>/topic wipe</code>', 'Использование: <code>/topic delete &lt;имя&gt;</code> или <code>/topic wipe</code>', '用法：<code>/topic delete &lt;名称&gt;</code> 或 <code>/topic wipe</code>'), signal, threadId)
       return
     }
     if (command === '/menu') {
-      if (!inSession) await send(chat.id, tr('The menu is available in a session topic.', 'Меню доступно в topic сессии.'), signal, threadId)
+      if (!inSession) await send(chat.id, tr('The menu is available in a session topic.', 'Меню доступно в topic сессии.', '会话主题里才能使用这个菜单。'), signal, threadId)
       else await sendMenu(chat.id, threadId, chatState, signal, undefined, true)
       return
     }
@@ -5716,7 +5728,7 @@ export function apply(ctx, config) {
         return
       }
       if (chatState.busy) {
-        await send(chat.id, tr('Stop the current task before starting a new session.', 'Останови текущую задачу перед новой сессией.'), signal, threadId)
+        await send(chat.id, tr('Stop the current task before starting a new session.', 'Останови текущую задачу перед новой сессией.', '开始新会话前请先停止当前任务。'), signal, threadId)
         return
       }
       if (!inSession) {
@@ -5733,11 +5745,11 @@ export function apply(ctx, config) {
     }
     if (command === '/workspace') {
       if (isAllThread(threadId)) {
-        await send(chat.id, tr('Use /workspace inside a topic.', 'Используй /workspace внутри топика.'), signal, threadId)
+        await send(chat.id, tr('Use /workspace inside a topic.', 'Используй /workspace внутри топика.', '在主题里使用 /workspace。'), signal, threadId)
         return
       }
       if (chatState.busy) {
-        await send(chat.id, tr('Stop the current task before switching workspace.', 'Останови текущую задачу перед сменой workspace.'), signal, threadId)
+        await send(chat.id, tr('Stop the current task before switching workspace.', 'Останови текущую задачу перед сменой workspace.', '切换工作区前请先停止当前任务。'), signal, threadId)
         return
       }
       chatState.bindPickerShown = true
@@ -5748,7 +5760,7 @@ export function apply(ctx, config) {
 
     if (command === '/current') {
       if (!inSession) {
-        await send(chat.id, tr('This topic is not bound to a session. /sessions.', 'Этот topic не привязан к сессии. /sessions.'), signal, threadId)
+        await send(chat.id, tr('This topic is not bound to a session. /sessions.', 'Этот topic не привязан к сессии. /sessions.', '这个主题还没有绑定会话。/sessions。'), signal, threadId)
         return
       }
       const title = await sessionTitle(chatState.sessionId)
@@ -5762,7 +5774,7 @@ export function apply(ctx, config) {
     }
     if (command === '/last') {
       if (!inSession) {
-        await send(chat.id, tr('This topic is not bound to a session. /sessions.', 'Этот topic не привязан к сессии. /sessions.'), signal, threadId)
+        await send(chat.id, tr('This topic is not bound to a session. /sessions.', 'Этот topic не привязан к сессии. /sessions.', '这个主题还没有绑定会话。/sessions。'), signal, threadId)
         return
       }
       const requested = Number.parseInt(parts[1] ?? '1', 10)
@@ -5770,7 +5782,7 @@ export function apply(ctx, config) {
       const texts = (await recentAssistantTexts(ctx, chatState.sessionId, limit))
         .filter((text) => text.trim().length > 0)
       if (texts.length === 0) {
-        await send(chat.id, tr('This session has no assistant messages yet.', 'В этой сессии пока нет ответов ассистента.'), signal, threadId)
+        await send(chat.id, tr('This session has no assistant messages yet.', 'В этой сессии пока нет ответов ассистента.', '这个会话还没有助手消息。'), signal, threadId)
         return
       }
       const title = await sessionTitle(chatState.sessionId)
@@ -5779,8 +5791,8 @@ export function apply(ctx, config) {
         const chunks = splitAnswerText(text.trim())
         if (chunks.length === 0) continue
         const label = total === 1
-          ? tr('Latest assistant answer', 'Последний ответ ассистента')
-          : `${tr('Answer', 'Ответ')} ${index + 1}/${total}`
+          ? tr('Latest assistant answer', 'Последний ответ ассистента', '最新助手回答')
+          : `${tr('Answer', 'Ответ', '回答')} ${index + 1}/${total}`
         try {
           for (const [chunkIndex, chunk] of chunks.entries()) {
             const body = chunkIndex === 0 ? `**${label}** · ${title}\n\n${chunk}` : chunk
@@ -5798,27 +5810,27 @@ export function apply(ctx, config) {
 
     if (command === '/agents') {
       if (!inSession) {
-        await send(chat.id, tr('This topic is not bound to a session. /sessions.', 'Этот topic не привязан к сессии. /sessions.'), signal, threadId)
+        await send(chat.id, tr('This topic is not bound to a session. /sessions.', 'Этот topic не привязан к сессии. /sessions.', '这个主题还没有绑定会话。/sessions。'), signal, threadId)
         return
       }
       const listed = await subagentsText(ctx, chatState.sessionId, tr)
-      const body = listed ?? tr('This DSH has no subagent service.', 'В этом DSH нет сервиса субагентов.')
+      const body = listed ?? tr('This DSH has no subagent service.', 'В этом DSH нет сервиса субагентов.', '这个 DSH 没有子代理服务。')
       await sendPlain(chat.id, body.length > MAX_TELEGRAM_TEXT ? `${body.slice(0, MAX_TELEGRAM_TEXT - 1)}…` : body, signal, threadId)
       return
     }
 
     if (command === '/fork') {
       if (!inSession) {
-        await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.'), signal, threadId)
+        await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.', '请先打开一个会话：/sessions。'), signal, threadId)
         return
       }
       if (chatState.busy) {
-        await send(chat.id, tr('Stop the current task before forking.', 'Останови текущую задачу перед форком.'), signal, threadId)
+        await send(chat.id, tr('Stop the current task before forking.', 'Останови текущую задачу перед форком.', '分叉前请先停止当前任务。'), signal, threadId)
         return
       }
       const controller = ctx.get('sessionController')
       if (controller === undefined || typeof controller.fork !== 'function') {
-        await send(chat.id, tr('Session forking is unavailable in this profile.', 'Форк сессий недоступен в этом профиле.'), signal, threadId)
+        await send(chat.id, tr('Session forking is unavailable in this profile.', 'Форк сессий недоступен в этом профиле.', '这个配置（profile）不支持会话分叉。'), signal, threadId)
         return
       }
       let requested = parts.slice(1).join(' ').trim()
@@ -5826,7 +5838,7 @@ export function apply(ctx, config) {
         requested = requested.slice(1, -1).trim()
       }
       if (requested.length > 120) {
-        await send(chat.id, tr('Fork name must be at most 120 characters.', 'Имя форка должно быть не длиннее 120 символов.'), signal, threadId)
+        await send(chat.id, tr('Fork name must be at most 120 characters.', 'Имя форка должно быть не длиннее 120 символов.', '分叉名称最多 120 个字符。'), signal, threadId)
         return
       }
       const sourceId = chatState.sessionId
@@ -5839,18 +5851,18 @@ export function apply(ctx, config) {
         return
       }
       if (typeof forkId !== 'string' || forkId.length === 0) {
-        await send(chat.id, tr('Fork returned no session id.', 'Форк не вернул id сессии.'), signal, threadId)
+        await send(chat.id, tr('Fork returned no session id.', 'Форк не вернул id сессии.', '分叉没有返回会话 id。'), signal, threadId)
         return
       }
       const title = requested.length > 0 ? requested : await nextForkTitle(sourceId)
       const record = await createForkTopic(forkId, chat.id, title, signal)
       if (record === undefined) {
-        await send(chat.id, `❌ ${tr('Session was forked but the topic could not be created.', 'Сессия форкнута, но topic создать не удалось.')}`, signal, threadId)
+        await send(chat.id, `❌ ${tr('Session was forked but the topic could not be created.', 'Сессия форкнута, но topic создать не удалось.', '会话已分叉，但创建主题失败。')}`, signal, threadId)
         return
       }
       await send(
         chat.id,
-        `🔀 ${tr('Session forked', 'Сессия форкнута')}: <b>${escapeHtml(record.title || title)}</b>`,
+        `🔀 ${tr('Session forked', 'Сессия форкнута', '会话已分叉')}: <b>${escapeHtml(record.title || title)}</b>`,
         signal,
         threadId,
       )
@@ -5859,16 +5871,16 @@ export function apply(ctx, config) {
 
     if (command === '/rename') {
       if (!inSession || threadId === undefined) {
-        await send(chat.id, tr('Only a session topic can be renamed.', 'Переименовать можно только topic сессии.'), signal, threadId)
+        await send(chat.id, tr('Only a session topic can be renamed.', 'Переименовать можно только topic сессии.', '只有会话主题可以重命名。'), signal, threadId)
         return
       }
       const name = parts.slice(1).join(' ').trim()
       if (name.length === 0) {
-        await send(chat.id, tr('Usage: <code>/rename New topic name</code>', 'Использование: <code>/rename Новое имя топика</code>'), signal, threadId)
+        await send(chat.id, tr('Usage: <code>/rename New topic name</code>', 'Использование: <code>/rename Новое имя топика</code>', '用法：<code>/rename 新主题名</code>'), signal, threadId)
         return
       }
       if (name.length > 128) {
-        await send(chat.id, tr('Topic name must be at most 128 characters.', 'Имя топика не должно быть длиннее 128 символов.'), signal, threadId)
+        await send(chat.id, tr('Topic name must be at most 128 characters.', 'Имя топика не должно быть длиннее 128 символов.', '主题名最多 128 个字符。'), signal, threadId)
         return
       }
       const record = state.sessions[chatState.sessionId]
@@ -5894,7 +5906,7 @@ export function apply(ctx, config) {
           if (attempt < 2) await sleep(200, signal)
         }
         rememberTopicName(chat.id, threadId, name, true)
-        await send(chat.id, `✏️ ${tr('Topic renamed', 'Topic переименован')}: <b>${escapeHtml(name)}</b>`, signal, threadId)
+        await send(chat.id, `✏️ ${tr('Topic renamed', 'Topic переименован', '主题已重命名')}: <b>${escapeHtml(name)}</b>`, signal, threadId)
       } catch (error) {
         if (record !== undefined) {
           record.title = previous?.title
@@ -5906,18 +5918,18 @@ export function apply(ctx, config) {
       return
     }
     if (command === '/restart') {
-      await send(chat.id, tr('♻️ Restarting the Telegram bot…', '♻️ Перезапускаю Telegram-бота…'), signal, threadId)
+      await send(chat.id, tr('♻️ Restarting the Telegram bot…', '♻️ Перезапускаю Telegram-бота…', '♻️ 正在重启 Telegram 机器人…'), signal, threadId)
       scheduleRestart('command')
       return
     }
     if (command === '/goal') {
       if (!inSession) {
-        await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.'), signal, threadId)
+        await send(chat.id, tr('Open a session first: /sessions.', 'Сначала открой сессию: /sessions.', '请先打开一个会话：/sessions。'), signal, threadId)
         return
       }
       const goals = ctx.get('goals')
       if (goals === undefined) {
-        await send(chat.id, tr('Goals are unavailable in this profile.', 'Цели недоступны в этом профиле.'), signal, threadId)
+        await send(chat.id, tr('Goals are unavailable in this profile.', 'Цели недоступны в этом профиле.', '这个配置不支持目标功能。'), signal, threadId)
         return
       }
       try {
@@ -5936,7 +5948,7 @@ export function apply(ctx, config) {
         if (action === 'clear' || action === 'delete') {
           if (view === undefined) {
             await clearGoalPanel(chatState, signal)
-            await send(chat.id, tr('🎯 No goal to clear.', '🎯 Нечего очищать.'), signal, threadId)
+            await send(chat.id, tr('🎯 No goal to clear.', '🎯 Нечего очищать.', '🎯 没有可清除的目标。'), signal, threadId)
             return
           }
           goals.clear(agent, { id: view.id, revision: view.revision })
@@ -5945,8 +5957,8 @@ export function apply(ctx, config) {
           await send(
             chat.id,
             action === 'delete'
-              ? tr('🎯 Goal deleted.', '🎯 Цель удалена.')
-              : tr('🎯 Goal cleared.', '🎯 Цель очищена.'),
+              ? tr('🎯 Goal deleted.', '🎯 Цель удалена.', '🎯 目标已删除。')
+              : tr('🎯 Goal cleared.', '🎯 Цель очищена.', '🎯 目标已清除。'),
             signal,
             threadId,
           )
@@ -5954,7 +5966,7 @@ export function apply(ctx, config) {
         }
         if (action === 'pause') {
           if (view === undefined) {
-            await send(chat.id, tr('🎯 No goal to pause.', '🎯 Нечего ставить на паузу.'), signal, threadId)
+            await send(chat.id, tr('🎯 No goal to pause.', '🎯 Нечего ставить на паузу.', '🎯 没有可暂停的目标。'), signal, threadId)
             return
           }
           view = goals.pause(agent, { id: view.id, revision: view.revision })
@@ -5964,11 +5976,11 @@ export function apply(ctx, config) {
         }
         if (action === 'resume') {
           if (view === undefined) {
-            await send(chat.id, tr('🎯 No goal is set.', '🎯 Цель не задана.'), signal, threadId)
+            await send(chat.id, tr('🎯 No goal is set.', '🎯 Цель не задана.', '🎯 还没有设置目标。'), signal, threadId)
             return
           }
           if (view.phase === 'complete') {
-            await send(chat.id, tr('🎯 The goal is already complete.', '🎯 Цель уже завершена.'), signal, threadId)
+            await send(chat.id, tr('🎯 The goal is already complete.', '🎯 Цель уже завершена.', '🎯 目标已经完成。'), signal, threadId)
             return
           }
           if (view.phase === 'active' && view.activation === 'armed') {
@@ -5983,7 +5995,7 @@ export function apply(ctx, config) {
         }
         if (action === 'edit') {
           if (objective.length === 0) {
-            await send(chat.id, `🎯 ${tr('Usage: /goal edit &lt;objective&gt;', 'Использование: /goal edit &lt;цель&gt;')}`, signal, threadId)
+            await send(chat.id, `🎯 ${tr('Usage: /goal edit &lt;objective&gt;', 'Использование: /goal edit &lt;цель&gt;', '用法：/goal edit &lt;目标&gt;')}`, signal, threadId)
             return
           }
           if (view === undefined || view.phase === 'complete') {
@@ -6011,7 +6023,7 @@ export function apply(ctx, config) {
           return
         }
         if (action === 'set' && objective.length === 0) {
-          await send(chat.id, `🎯 ${tr('Usage: /goal &lt;objective&gt;', 'Использование: /goal &lt;цель&gt;')}`, signal, threadId)
+          await send(chat.id, `🎯 ${tr('Usage: /goal &lt;objective&gt;', 'Использование: /goal &lt;цель&gt;', '用法：/goal &lt;目标&gt;')}`, signal, threadId)
           return
         }
         // Reuse the same goal when it is not complete: edit it and rearm it.
@@ -6040,7 +6052,7 @@ export function apply(ctx, config) {
     }
     if (command === '/clear') {
       if (!inSession) {
-        await send(chat.id, tr('There is no active session in this topic.', 'В этом topic нет активной сессии.'), signal, threadId)
+        await send(chat.id, tr('There is no active session in this topic.', 'В этом topic нет активной сессии.', '这个主题里没有活动会话。'), signal, threadId)
         return
       }
       // The bot's own queue (busyMessages: queue) and Telegram messages that
@@ -6057,8 +6069,8 @@ export function apply(ctx, config) {
       await send(
         chat.id,
         queued === 0
-          ? tr('🧹 Queue is already empty.', '🧹 Очередь уже пуста.')
-          : `${tr('🧹 Cleared queued messages', '🧹 Очищена очередь')}: ${queued}`,
+          ? tr('🧹 Queue is already empty.', '🧹 Очередь уже пуста.', '🧹 队列已经是空的。')
+          : `${tr('🧹 Cleared queued messages', '🧹 Очищена очередь', '🧹 已清空排队消息')}: ${queued}`,
         signal,
         threadId,
       )
@@ -6066,7 +6078,7 @@ export function apply(ctx, config) {
     }
     if (command === '/stop') {
       if (!inSession) {
-        await send(chat.id, tr('There is no active session in this topic.', 'В этом topic нет активной сессии.'), signal, threadId)
+        await send(chat.id, tr('There is no active session in this topic.', 'В этом topic нет активной сессии.', '这个主题里没有活动会话。'), signal, threadId)
         return
       }
       // Telegram may deliver /stop twice (double tap or retry). The first
@@ -6109,7 +6121,7 @@ export function apply(ctx, config) {
         }
         // The streamed partial answer stays in the first message. Send the
         // marker separately and do not spend time re-editing that message.
-        await send(chat.id, `⏹ ${tr('Stopped.', 'Остановлено.')}`, signal, threadId)
+        await send(chat.id, `⏹ ${tr('Stopped.', 'Остановлено.', '已停止。')}`, signal, threadId)
         chatState.text = ''
         chatState.lastText = ''
         chatState.messageId = null
@@ -6131,14 +6143,14 @@ export function apply(ctx, config) {
       await send(
         chat.id,
         `<b>Telegram bot status</b>\n` +
-          `${tr('Bot', 'Бот')}: @${me?.username ?? 'unknown'}\n` +
-          `${tr('Enabled', 'Включён')}: ${isEnabled(config) ? tr('yes', 'да') : tr('no', 'нет')}\n` +
-          `${tr('Uptime', 'Аптайм')}: ${uptime}s\n` +
-          `${tr('Allowed users', 'Разрешённые пользователи')}: ${allowedUsers.length}\n` +
-          `${tr('Allowed chats', 'Разрешённые чаты')}: ${allowedChats.length}\n` +
-          `${tr('Session', 'Сессия')}: <code>${chatState.sessionId ?? 'none'}</code>\n` +
-          (title === undefined ? '' : `${tr('Title', 'Название')}: ${escapeHtml(title)}\n`) +
-          `${tr('Agent', 'Агент')}: ${chatState.busy ? tr('running', 'работает') : (live?.status === 'running' ? tr('running', 'работает') : tr('idle', 'ожидает'))}`,
+          `${tr('Bot', 'Бот', '机器人')}: @${me?.username ?? 'unknown'}\n` +
+          `${tr('Enabled', 'Включён', '启用')}: ${isEnabled(config) ? tr('yes', 'да', '是') : tr('no', 'нет', '否')}\n` +
+          `${tr('Uptime', 'Аптайм', '运行时长')}: ${uptime}s\n` +
+          `${tr('Allowed users', 'Разрешённые пользователи', '允许的用户')}: ${allowedUsers.length}\n` +
+          `${tr('Allowed chats', 'Разрешённые чаты', '允许的聊天')}: ${allowedChats.length}\n` +
+          `${tr('Session', 'Сессия', '会话')}: <code>${chatState.sessionId ?? 'none'}</code>\n` +
+          (title === undefined ? '' : `${tr('Title', 'Название', '标题')}: ${escapeHtml(title)}\n`) +
+          `${tr('Agent', 'Агент', '智能体')}: ${chatState.busy ? tr('running', 'работает', '运行中') : (live?.status === 'running' ? tr('running', 'работает', '运行中') : tr('idle', 'ожидает', '空闲'))}`,
         signal,
         threadId,
       )
@@ -6149,7 +6161,7 @@ export function apply(ctx, config) {
       return
     }
     if (command !== undefined && command.startsWith('/')) {
-      await send(chat.id, tr('Unknown command. /help lists commands.', 'Неизвестная команда. /help — список.'), signal, threadId)
+      await send(chat.id, tr('Unknown command. /help lists commands.', 'Неизвестная команда. /help — список.', '未知命令。/help 可以查看命令列表。'), signal, threadId)
       return
     }
 
@@ -6187,7 +6199,7 @@ export function apply(ctx, config) {
         chatId,
         tr(
           'Telegram made this topic from a command sent in All. The answer is in All; this topic can be deleted.',
-          'Telegram создал этот топик из команды, отправленной в All. Ответ — в All; этот топик можно удалить.',
+          'Telegram создал этот топик из команды, отправленной в All. Ответ — в All; этот топик можно удалить.', '这个主题是 Telegram 为在 All 里发送的命令自动建的。回答在 All 里，这个主题可以删除。',
         ),
         signal,
         threadId,
@@ -6249,7 +6261,7 @@ export function apply(ctx, config) {
     let { text, replyTo, forwardedFrom } = composePrompt(message, { botId: me?.id, ownFile, replyFile, sent, currentSession, formatDate: (seconds) => formatTelegramDate(seconds, timeZone) })
     // A recording speaks for itself through its transcript, a sticker through its note.
     if (ownFile && !forwarded && spokenMediaOf(message) === undefined && message.sticker === undefined && messageBody(message).trim().length === 0) {
-      text = tr('Analyze the attached file.', 'Проанализируй приложенный файл.')
+      text = tr('Analyze the attached file.', 'Проанализируй приложенный файл.', '分析附件文件。')
     }
     // A prompt is never empty: a bare reply or forward with nothing the bot
     // can attach still reaches the agent, its context in the envelope.
@@ -6406,43 +6418,43 @@ export function apply(ctx, config) {
   function goalCommands() {
     return tr(
       '/goal &lt;objective&gt; · /goal edit &lt;objective&gt; · /goal pause · /goal resume · /goal clear',
-      '/goal &lt;цель&gt; · /goal edit &lt;цель&gt; · /goal pause · /goal resume · /goal clear',
+      '/goal &lt;цель&gt; · /goal edit &lt;цель&gt; · /goal pause · /goal resume · /goal clear', '/goal &lt;目标&gt; · /goal edit &lt;目标&gt; · /goal pause · /goal resume · /goal clear',
     )
   }
 
   /** Human label for one goal phase. */
   function goalPhaseLabel(view) {
     return view.phase === 'active'
-      ? tr('active', 'активна')
-      : view.phase === 'paused' ? tr('paused', 'на паузе') : view.phase === 'blocked' ? tr('blocked', 'заблокирована') : tr('complete', 'завершена')
+      ? tr('active', 'активна', '进行中')
+      : view.phase === 'paused' ? tr('paused', 'на паузе', '已暂停') : view.phase === 'blocked' ? tr('blocked', 'заблокирована', '受阻') : tr('complete', 'завершена', '已完成')
   }
 
   /** Human label for process-local goal activation. */
   function goalActivationLabel(view) {
-    return view.activation === 'armed' ? tr('armed', 'включена') : tr('disarmed', 'выключена')
+    return view.activation === 'armed' ? tr('armed', 'включена', '已启用') : tr('disarmed', 'выключена', '已停用')
   }
 
   /** Format the goal panel. */
   function goalPanelText(view) {
-    return `🎯 <b>${tr('Goal', 'Цель')}</b>\n${escapeHtml(view.objective)}\n` +
+    return `🎯 <b>${tr('Goal', 'Цель', '目标')}</b>\n${escapeHtml(view.objective)}\n` +
       `${GOAL_SEPARATOR}\n` +
-      `${tr('Status', 'Статус')}: ${goalPhaseLabel(view)} (${goalActivationLabel(view)}) ${view.roundsStarted}/${view.maxGoalRounds}\n` +
-      `${tr('Commands', 'Команды')}: ${goalCommands()}`
+      `${tr('Status', 'Статус', '状态')}: ${goalPhaseLabel(view)} (${goalActivationLabel(view)}) ${view.roundsStarted}/${view.maxGoalRounds}\n` +
+      `${tr('Commands', 'Команды', '命令')}: ${goalCommands()}`
   }
 
   /** Status first, then the discoverable goal hints for a bare /goal. */
   function goalHelpText(view) {
     const status = view === undefined
-      ? `${tr('Status', 'Статус')}: ${tr('not set', 'не задана')}`
-      : `${tr('Status', 'Статус')}: ${goalPhaseLabel(view)} (${goalActivationLabel(view)}) ${view.roundsStarted}/${view.maxGoalRounds}`
+      ? `${tr('Status', 'Статус', '状态')}: ${tr('not set', 'не задана', '未设置')}`
+      : `${tr('Status', 'Статус', '状态')}: ${goalPhaseLabel(view)} (${goalActivationLabel(view)}) ${view.roundsStarted}/${view.maxGoalRounds}`
     const objective = view === undefined ? '' : `\n${escapeHtml(view.objective)}\n`
-    return `🎯 <b>${tr('Goal', 'Цель')}</b>${objective}\n${status}\n\n` +
-      `<b>${tr('Hints', 'Подсказки')}</b>\n` +
-      `/goal &lt;objective&gt; — ${tr('create a goal', 'создать цель')}\n` +
-      `/goal edit &lt;objective&gt; — ${tr('edit the current goal', 'изменить текущую цель')}\n` +
-      `/goal pause — ${tr('pause automatic rounds', 'поставить авто-раунды на паузу')}\n` +
-      `/goal resume — ${tr('resume the goal', 'продолжить цель')}\n` +
-      `/goal clear — ${tr('clear the goal and panel', 'очистить цель и панель')}`
+    return `🎯 <b>${tr('Goal', 'Цель', '目标')}</b>${objective}\n${status}\n\n` +
+      `<b>${tr('Hints', 'Подсказки', '提示')}</b>\n` +
+      `/goal &lt;objective&gt; — ${tr('create a goal', 'создать цель', '创建目标')}\n` +
+      `/goal edit &lt;objective&gt; — ${tr('edit the current goal', 'изменить текущую цель', '编辑当前目标')}\n` +
+      `/goal pause — ${tr('pause automatic rounds', 'поставить авто-раунды на паузу', '暂停自动轮次')}\n` +
+      `/goal resume — ${tr('resume the goal', 'продолжить цель', '恢复目标')}\n` +
+      `/goal clear — ${tr('clear the goal and panel', 'очистить цель и панель', '清除目标和面板')}`
   }
 
   /**
@@ -6632,8 +6644,8 @@ export function apply(ctx, config) {
     })
     if (topicsEnabled === false) {
       await notifyAll(
-        `⚠️ <b>${tr('Threaded mode is disabled', 'Threaded mode выключен')}</b>\n` +
-          tr('Enable it in @BotFather → Bot Settings → Threaded mode.', 'Включи его в @BotFather → Bot Settings → Threaded mode.'),
+        `⚠️ <b>${tr('Threaded mode is disabled', 'Threaded mode выключен', 'Threaded mode 未开启')}</b>\n` +
+          tr('Enable it in @BotFather → Bot Settings → Threaded mode.', 'Включи его в @BotFather → Bot Settings → Threaded mode.', '在 @BotFather → Bot Settings → Threaded mode 里开启。'),
         signal,
       )
       return
@@ -6641,10 +6653,10 @@ export function apply(ctx, config) {
     if (usersCanCreate === false) {
       // Topics are created by the user; each new topic asks for its workspace.
       await notifyAll(
-        `⚠️ <b>${tr('Users cannot create topics', 'Пользователи не могут создавать топики')}</b>\n` +
+        `⚠️ <b>${tr('Users cannot create topics', 'Пользователи не могут создавать топики', '用户不能创建主题')}</b>\n` +
           tr(
             'Create topics yourself to start sessions. In @BotFather → Bot Settings → Threaded mode, turn off “Disallow users to create new threads”.',
-            'Топики для сессий создаёшь ты. В @BotFather → Bot Settings → Threaded mode выключи «Disallow users to create new threads».',
+            'Топики для сессий создаёшь ты. В @BotFather → Bot Settings → Threaded mode выключи «Disallow users to create new threads».', '自己创建主题来开始会话。在 @BotFather → Bot Settings → Threaded mode 里关闭 “Disallow users to create new threads”。',
           ),
         signal,
       )
@@ -6706,9 +6718,9 @@ export function apply(ctx, config) {
         void unpinLegacyGoalPanels(tokenLifetime.signal)
         void checkForumConfiguration(me, tokenLifetime.signal)
         void notifyAll(
-          `🟢 <b>${tr('Telegram bot enabled', 'Telegram-бот включён')}</b>\n` +
+          `🟢 <b>${tr('Telegram bot enabled', 'Telegram-бот включён', 'Telegram 机器人已启用')}</b>\n` +
             `@${escapeHtml(me.username ?? String(me.id))}\n` +
-            tr('Polling started. Send /start to open the menu.', 'Polling запущен. Отправь /start, чтобы открыть меню.'),
+            tr('Polling started. Send /start to open the menu.', 'Polling запущен. Отправь /start, чтобы открыть меню.', '轮询已启动。发送 /start 打开菜单。'),
           tokenLifetime.signal,
         ).then((sent) => publishStatus({ lastStartupNotice: { sent, at: Date.now() } })).catch(() => {})
         break

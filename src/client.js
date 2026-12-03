@@ -129,6 +129,64 @@ window.__ModuleLoader__.load({
       readOnly: 'Этот deployment хранит настройки только для чтения.',
     }
 
+
+    const zh = {
+      nav: 'Telegram',
+      title: 'Telegram 机器人',
+      description: '配置机器人 token，以及谁可以和机器人对话。',
+      botToken: '机器人 token',
+      tokenValue: 'Token 值',
+      tokenHint: '先在 @BotFather 创建机器人，再把 token 粘贴进来。token 存在凭据库里，不会写进设置文件。',
+      tokenConfigured: '已配置 token',
+      tokenMissing: '还没有配置 token',
+      tokenReadOnly: 'token 来自环境变量，或凭据库是只读的，所以这里不能修改。',
+      removeToken: '删除 token',
+      removeTokenConfirm: '删除已保存的机器人 token？',
+      tokenRemoved: '已删除保存的 token。',
+      access: '访问',
+      botLanguage: '机器人语言',
+      botLanguageHint: '所有 Telegram 消息使用的语言；默认英语。',
+      enabled: '启用机器人',
+      enabledHint: '这个配置（profile）运行时，机器人会轮询 Telegram。',
+      showThinking: '显示模型思考',
+      showThinkingHint: '把推理过程作为单独的“思考”消息发到会话主题。',
+      showToolCalls: '显示工具调用',
+      showToolCallsHint: '工具被调用时，发送工具名和参数。',
+      mirrorTurns: '显示其他客户端的回合',
+      mirrorTurnsHint: '来自 Web 界面、定时任务和其他插件的消息与回答也会出现在会话主题里。',
+      allowedUsers: '允许的用户',
+      allowedUsersHint: '可以和机器人对话的 Telegram user id 或 @用户名。留空表示谁都不行。',
+      allowedChats: '允许的聊天',
+      allowedChatsHint: '机器人可以回复的 Telegram chat id 或 @频道名。留空表示不回复任何群组或频道。',
+      add: '添加',
+      remove: '移除',
+      emptyUsers: '还没有添加用户。',
+      emptyChats: '还没有添加聊天。',
+      placeholderUsers: '123456789 或 @username',
+      placeholderChats: '-1001234567890 或 @channel',
+      save: '保存',
+      saving: '保存中…',
+      saved: '已保存。',
+      restart: '重启机器人',
+      restartRequested: '已请求重启。请查看 Telegram 或 DSH 日志。',
+      restartFailed: 'Host 没有接受重启请求。',
+      bundleSummary: 'Telegram 机器人',
+      pluginPageDescription: '这个插件要在“设置 → Telegram”里配置：机器人 token、访问名单。',
+      pluginPageLocation: '打开“设置 → Telegram”配置这个插件。',
+      pluginConfigFiles: '手动配置文件：',
+      pluginConfigSettings: '插件设置（cordis.patch.yml）',
+      pluginConfigToken: '机器人 token（凭据库）',
+      pluginConfigEnv: '无界面部署用的 token 后备来源',
+      hostNeedsRestart: 'Telegram 运行时还没加载到这个 DSH 进程里。重启一次 dsh web，之后这个页面就能重启机器人了。',
+      discard: '放弃修改',
+      saveFailed: 'Host 没有接受这些值。',
+      invalidToken: 'token 中不能有空格。',
+      loading: '加载中…',
+      loadingSettings: '正在加载设置…',
+      unavailable: '插件没有加载，所以现在无法配置。',
+      readOnly: '这个部署的设置是只读的。',
+    }
+
     const CSS = `
       .dtb-page{display:flex;flex-direction:column;gap:16px;max-width:680px;padding:4px 0 32px;color:var(--dsw-alias-label-primary)}
       .dtb-header{display:flex;flex-direction:column;gap:6px}
@@ -200,6 +258,15 @@ window.__ModuleLoader__.load({
      */
     function sameList(left, right) {
       return left.length === right.length && left.every((item, index) => item === right[index])
+    }
+
+    /**
+     * Narrow a stored `language` value to one the bot knows.
+     * @param value - raw settings value.
+     * @returns `en`, `ru` or `zh`.
+     */
+    function asLanguage(value) {
+      return value === 'ru' ? 'ru' : value === 'zh' ? 'zh' : 'en'
     }
 
     /**
@@ -384,7 +451,7 @@ window.__ModuleLoader__.load({
         setAllowedUsers(stringArray(value.allowedUsers))
         setAllowedChats(stringArray(value.allowedChats))
         setEnabled(value.enabled !== false)
-        setLanguage(value.language === 'ru' ? 'ru' : 'en')
+        setLanguage(asLanguage(value.language))
         setShowThinking(value.showThinking !== false)
         setShowToolCalls(value.showToolCalls !== false)
         setMirrorTurns(value.mirrorTurns !== false)
@@ -416,7 +483,7 @@ window.__ModuleLoader__.load({
       const baseUsers = stringArray(value.allowedUsers)
       const baseChats = stringArray(value.allowedChats)
       const baseEnabled = value.enabled !== false
-      const baseLanguage = value.language === 'ru' ? 'ru' : 'en'
+      const baseLanguage = asLanguage(value.language)
       const baseShowThinking = value.showThinking !== false
       const baseShowToolCalls = value.showToolCalls !== false
       const baseMirrorTurns = value.mirrorTurns !== false
@@ -570,6 +637,7 @@ window.__ModuleLoader__.load({
               },
               h('option', { value: 'en' }, 'English'),
               h('option', { value: 'ru' }, 'Русский'),
+              h('option', { value: 'zh' }, '中文'),
             ),
           ),
           h(
@@ -824,7 +892,10 @@ window.__ModuleLoader__.load({
       ctx.effect(() => {
         const offEn = ctx.locale.register(NS, 'en', en)
         const offRu = ctx.locale.register(NS, 'ru', ru)
+        // `zh` is a built-in client locale, so it needs no addLanguage call.
+        const offZh = ctx.locale.register(NS, 'zh', zh)
         return () => {
+          offZh()
           offRu()
           offEn()
         }

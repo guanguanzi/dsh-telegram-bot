@@ -71,6 +71,29 @@ const BOT_COMMANDS_RU = [
   { command: 'ping', description: 'Проверить связь' },
 ]
 
+/** Chinese command menu for clients with language_code=zh. */
+const BOT_COMMANDS_ZH = [
+  { command: 'start', description: '启动机器人并显示帮助' },
+  { command: 'help', description: '查看命令列表' },
+  { command: 'stop', description: '停止当前任务' },
+  { command: 'clear', description: '清空排队的 Telegram 消息' },
+  { command: 'status', description: '机器人和会话状态' },
+  { command: 'sessions', description: '浏览工作区和会话' },
+  { command: 'new', description: '在此主题开始新会话' },
+  { command: 'workspace', description: '把此主题切换到其他工作区' },
+  { command: 'current', description: '显示此主题的会话' },
+  { command: 'menu', description: '显示模型和会话控制' },
+  { command: 'rename', description: '重命名此 Telegram 主题' },
+  { command: 'topic', description: '管理主题：delete、wipe' },
+  { command: 'fork', description: '把此会话分叉到新主题' },
+  { command: 'last', description: '显示最新的助手消息' },
+  { command: 'agents', description: '列出运行中和最近的子代理' },
+  { command: 'goal', description: '目标：/goal <目标>、edit、pause、resume、clear' },
+  { command: 'restart', description: '重启 Telegram 机器人运行时' },
+  { command: 'id', description: '显示 user id 和 chat id' },
+  { command: 'ping', description: '检查连通性' },
+]
+
 /** Bound one Telegram message body to stay under the 4096-character API limit. */
 const MAX_TELEGRAM_TEXT = 3800
 /** Host-local diagnostics directory; no secrets are written here. */
@@ -82,6 +105,7 @@ const OUTBOX_DIR = join(STATUS_DIR, 'outbox')
 export {
   BOT_COMMANDS,
   BOT_COMMANDS_RU,
+  BOT_COMMANDS_ZH,
   MAX_TELEGRAM_TEXT,
   OUTBOX_DIR,
   STATUS_DIR,
