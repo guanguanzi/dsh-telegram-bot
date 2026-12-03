@@ -3219,9 +3219,11 @@ export function apply(ctx, config) {
 
   /**
    * Tell the sender that a message reached the running turn: a reaction on
-   * the message, or a short note when reactions are unavailable.
+   * the message, or a short note when reactions are unavailable. Quiet groups
+   * skip both, like their reasoning and tool-call previews.
    */
   async function acknowledgeSteer(chat, messageId, signal) {
+    if (hidesAuxiliary(chat)) return
     if (Number.isSafeInteger(messageId)) {
       try {
         await call('setMessageReaction', {
@@ -3264,7 +3266,8 @@ export function apply(ctx, config) {
     await showGoalBeforeTurn(chat)
     // A chat without live drafts shows "typing…" and then the answer.
     const live = extensions.liveDrafts(chat.chatId)
-    const answer = live ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…', '⏳ 生成中…'), bridgeAbort.signal, chat.threadId) : undefined
+    // Quiet groups get the finished answer whole, without a "Generating" tell.
+    const answer = live && !hidesAuxiliary(chat) ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…', '⏳ 生成中…'), bridgeAbort.signal, chat.threadId) : undefined
     chat.messageId = answer?.message_id ?? null
     if (live && readLive(config.showThinking, true) === true && !hidesAuxiliary(chat)) {
       const thinking = await sendPlain(chat.chatId, '💭 Thinking…', bridgeAbort.signal, chat.threadId)
@@ -3360,7 +3363,7 @@ export function apply(ctx, config) {
         return
       }
       const live = extensions.liveDrafts(chat.chatId)
-      const answer = live ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…', '⏳ 生成中…'), bridgeAbort.signal, chat.threadId) : undefined
+      const answer = live && !hidesAuxiliary(chat) ? await sendPlain(chat.chatId, tr('⏳ Generating…', '⏳ Генерирую…', '⏳ 生成中…'), bridgeAbort.signal, chat.threadId) : undefined
       if (chat.done || chat.turnSource !== 'goal' || chat.turnEpoch !== epoch) {
         chat.adopting = false
         if (answer?.message_id !== undefined) await deleteMessage(chat.chatId, chat.threadId, answer.message_id)

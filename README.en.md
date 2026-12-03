@@ -130,7 +130,7 @@ Restart `dsh web` after installing or updating the plugin. Then open **Settings 
 | `controlChat` | Chat id or `@channelname` for lifecycle notices ("Telegram bot enabled", Threaded mode warnings); empty means the private chat of the first allowed user |
 | Show model thinking | Show reasoning in a temporary message |
 | Show tool calls | Show tool calls in a temporary message |
-| Quiet groups (`groupQuiet`) | Hide reasoning and tool calls in group chats; default on, private chats keep the switches above |
+| Quiet groups (`groupQuiet`) | Hide reasoning, tool calls, the “Generating” placeholder and steer acknowledgements in group chats; default on, private chats keep the switches above |
 | Show turns from other clients (`mirrorTurns`) | Mirror turns started outside Telegram into the bound topic; default on |
 | `mirrorAgentPrompts` | With `mirrorTurns`: also show the prompts other agent sessions send this session (their briefs are written for a model); default off. Messages typed in the Web UI and scheduled-task prompts are always shown |
 | `busyMessages` | `steer` (default): messages sent during a turn go into it; `queue`: they wait until the turn ends |

@@ -127,6 +127,30 @@ test('a forum supergroup still opens sessions in topics', async () => {
   }
 })
 
+
+test('a quiet group does not acknowledge a steered message', async () => {
+  const initialState = {
+    sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },
+    threads: { [`${GROUP.id}:0`]: 'session-chat' },
+  }
+  const run = await start({ language: 'en', allowedChats: [String(GROUP.id)], groupQuiet: true }, initialState)
+  try {
+    const agent = run.host.makeAgent('session-chat', '/tmp/notes')
+    agent.whenIdle = () => new Promise(() => {})
+    run.telegram.push({ chat: GROUP, text: 'long task' })
+    await wait(250)
+    agent.status = 'running'
+    agent.emit('session/event', { id: 'session-chat' }, { type: 'turn/start', data: { turn: 2 } })
+    run.telegram.push({ chat: GROUP, text: 'steer from phone' })
+    await wait(300)
+    assert.equal(agent.steered.length, 1, 'the message reached the running turn')
+    assert.equal(run.telegram.calls.filter((call) => call.method === 'setMessageReaction').length, 0, 'no reaction in a quiet group')
+    assert.ok(!sentTexts(run.telegram).some((text) => text.includes('Sent to the running turn')), 'no steer note in a quiet group')
+  } finally {
+    run.stop()
+  }
+})
+
 test('a plain group starts its session with groupPreset', async () => {
   const run = await start({
     language: 'zh',
@@ -171,6 +195,7 @@ test('groupQuiet keeps reasoning and tool calls out of a group', async () => {
     assert.ok(!texts.some((text) => text.includes('hidden thought')), 'a quiet group shows no reasoning')
     assert.ok(!texts.some((text) => text.includes('💭')), 'a quiet group shows no thinking placeholder')
     assert.ok(!texts.some((text) => text.includes('web_search')), 'a quiet group shows no tool call')
+    assert.ok(!texts.some((text) => text.includes('Generating')), 'a quiet group shows no generating placeholder')
   } finally {
     run.stop()
   }
@@ -193,6 +218,7 @@ test('without groupQuiet a group still shows reasoning', async () => {
     run.telegram.push({ chat: GROUP, text: 'hello' })
     await wait(300)
     assert.ok(sentTexts(run.telegram).some((text) => text.includes('💭')), 'the switch turns the group preview back on')
+    assert.ok(sentTexts(run.telegram).some((text) => text.includes('Generating')), 'and the generating placeholder')
   } finally {
     run.stop()
   }
