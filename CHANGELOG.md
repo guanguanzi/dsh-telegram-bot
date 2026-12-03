@@ -8,6 +8,7 @@ Chinese (zh) localization of the fork's 0.18.1 behaviour. Nothing changes for `e
 - Command menu: `BOT_COMMANDS_ZH` in `src/constants.js` keeps the command names and translates the descriptions; `publishCommands()` also publishes `language_code: zh` and deletes that menu when another language is selected.
 - Web settings page: `src/client.js` (and its copy `client.js`) gains a `zh` dictionary with the same keys as `en` and `ru`, registered with `ctx.locale.register(NS, 'zh', zh)` — `zh` is a DSH built-in client locale, so no `addLanguage` call. The bot-language picker offers 中文, and `language` is normalised through one `asLanguage` helper.
 - `locale/zh.json` carries the plugin page title and description.
+- Docs: the main `README.md` is now Simplified Chinese (English in `README.en.md`), and `docs/zh-localization.md` records the implementation, translation rules and acceptance checks.
 - `test/zh.test.js` covers `/start`, the command menu, an approval prompt and the English fallback.
 - Package: renamed to `@guanguanzi/dsh-telegram-bot-zh`; the loader row id, settings namespace and `tokenRef` stay `telegram-bot` / `TELEGRAM_BOT_TOKEN`, so existing profiles keep their token and settings.
 

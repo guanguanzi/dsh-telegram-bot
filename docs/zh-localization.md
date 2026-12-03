@@ -21,7 +21,7 @@
 | `locale/zh.json` | 插件页的标题与描述 |
 | `test/zh.test.js` | 5 个用例：`/start` 与菜单、未知命令/空主题提示、setup 模式保留 `<code>` id、审批按钮、英文不回归 |
 | `test/zh-client.test.js` | 2 个用例：bundle 注册 id、设置页 `zh` 字典与只注册 `ru` 语言包 |
-| `README.zh.md` | 中文安装与使用说明 |
+| `README.md` / `README.en.md` | 中文主自述文件与英文版；`README.zh.md` 是指向中文版的短跳转 |
 | `CHANGELOG.md`、`CREDITS.md`、`MAINTAINING.md` | 版本说明、译者署名、本文件对应的维护约定 |
 
 ## 机器人消息的写法

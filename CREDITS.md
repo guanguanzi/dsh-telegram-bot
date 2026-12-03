@@ -28,4 +28,4 @@ The cherry-picked commits keep their original authorship and include the
 The Chinese (zh) dictionary of the bot's messages, its command menu and its
 settings page were translated for this fork by
 [guanguanzi](https://github.com/guanguanzi), 2026. Terminology follows the DSH
-Chinese interface; the glossary is in [README.zh.md](README.zh.md).
+Chinese interface; the glossary is in [README.md](README.md).
