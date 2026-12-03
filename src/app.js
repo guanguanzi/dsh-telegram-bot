@@ -218,6 +218,17 @@ export function apply(ctx, config) {
   }
 
   /**
+   * Whether a chat can hold Telegram topics: private chats and forum
+   * supergroups. A plain group has a single conversation slot and no topics,
+   * so the bot binds the chat itself instead of creating one.
+   * @param chat - Telegram chat from an update.
+   * @returns whether topics are available in it.
+   */
+  function chatSupportsTopics(chat) {
+    return chat?.type === 'private' || chat?.is_forum === true
+  }
+
+  /**
    * Find the topic currently bound to a session, without waiting.
    * @param sessionId - DSH session id.
    * @returns the topic's chat state, or undefined when no topic shows it.
@@ -225,8 +236,10 @@ export function apply(ctx, config) {
   function chatForSession(sessionId) {
     if (!stateLoaded || typeof sessionId !== 'string') return undefined
     const record = state.sessions[sessionId]
-    if (record === undefined || typeof record.chatId !== 'number' || typeof record.threadId !== 'number') return undefined
-    if (state.threads[`${record.chatId}:${record.threadId}`] !== sessionId) return undefined
+    // A chat without topics binds its whole chat (threadId undefined), and is
+    // mirrored into like a topic.
+    if (record === undefined || typeof record.chatId !== 'number') return undefined
+    if (state.threads[`${record.chatId}:${record.threadId ?? 0}`] !== sessionId) return undefined
     return chatForLoaded(record.chatId, record.threadId)
   }
 
@@ -2103,7 +2116,10 @@ export function apply(ctx, config) {
         rememberTitlePerson(session.id, person)
       }
     }
-    const claimed = await claimSession(agent, { text: `[This session belongs to the Telegram topic ${chat.threadId}]`, rpcPrefix: 'telegram-claim' })
+    const claimed = await claimSession(agent, {
+      text: `[This session belongs to the Telegram ${typeof chat.threadId === 'number' ? `topic ${chat.threadId}` : `chat ${chat.chatId}`}]`,
+      rpcPrefix: 'telegram-claim',
+    })
     if (!claimed) warn(`session ${session?.id ?? agent?.id} cannot run an empty turn; DSH may treat it as blank`)
   }
 
@@ -5024,7 +5040,10 @@ export function apply(ctx, config) {
       }
       if (prefix === 'tw' || prefix === 'tr' || prefix === 'tn' || prefix === 'tb') {
         const chatState = await chatFor(chat.id, threadId)
-        if (isAllThread(threadId)) return
+        chatState.hasTopics = chatSupportsTopics(chat)
+        // The workspace/session picker fills one conversation slot: a topic,
+        // or the chat itself when it has no topics.
+        if (isAllThread(threadId) && chatState.hasTopics) return
         if (chatState.busy) {
           await send(chat.id, tr('Stop the current task first.', 'Сначала останови текущую задачу.', '请先停止当前任务。'), signal, threadId)
           return
@@ -5066,10 +5085,19 @@ export function apply(ctx, config) {
           await send(chat.id, tr('Workspace not found. Open /sessions again.', 'Workspace не найден. Открой /sessions заново.', '找不到工作区，请重新打开 /sessions。'), signal, threadId)
           return
         }
+        // A chat without topics takes the new session itself instead of a topic.
+        if (!chatSupportsTopics(chat)) {
+          await bindTopic(await chatFor(chat.id, threadId), { cwd: target }, signal, query.message.message_id)
+          return
+        }
         await createNewSessionTopic(chat.id, threadId, signal, target)
         return
       }
       if (prefix === 't') {
+        if (!chatSupportsTopics(chat)) {
+          await send(chat.id, tr('This chat has no topics. A session opens in the chat itself.', 'В этом чате нет топиков. Сессия откроется прямо в чате.', '这个群没有主题，会话会直接开在本群里。'), signal, threadId)
+          return
+        }
         const record = await openNewTopicForSession(ref, chat.id, signal)
         if (record === undefined) {
           await send(chat.id, tr('Failed to create a new topic. Check Topics in chat settings.', 'Не удалось создать новый topic. Проверь Topics в настройках чата.', '新建主题失败，请检查聊天设置里的 Topics。'), signal, threadId)
@@ -5086,6 +5114,10 @@ export function apply(ctx, config) {
         return
       }
       if (prefix === 'f') {
+        if (!chatSupportsTopics(chat)) {
+          await send(chat.id, tr('Forking opens a new topic. Use a group with Topics, or fork from the DSH Web UI.', 'Форк открывает новый топик. Используй группу с Topics или форкни в веб-интерфейсе DSH.', '分叉需要一个新主题来安放；请用开启了 Topics 的群，或在 DSH 的 Web 界面里分叉。'), signal, threadId)
+          return
+        }
         const record = await forkSessionFromMenu(ref, chat.id, signal)
         if (record === undefined) {
           await send(chat.id, tr('Failed to create a fork topic. Check Topics in chat settings.', 'Не удалось создать fork-topic. Проверь Topics в настройках чата.', '创建分叉主题失败，请检查聊天设置里的 Topics。'), signal, threadId)
@@ -5110,6 +5142,11 @@ export function apply(ctx, config) {
         // to another create path and leave two topics behind.
         if (!isAllThread(threadId)) {
           // The same path as choosing an existing session for a new topic.
+          await bindTopic(await chatFor(chat.id, threadId), { sessionId: ref }, signal, query.message.message_id)
+          return
+        }
+        if (!chatSupportsTopics(chat)) {
+          // No topics to open: the session takes the chat itself.
           await bindTopic(await chatFor(chat.id, threadId), { sessionId: ref }, signal, query.message.message_id)
           return
         }
@@ -5288,7 +5325,9 @@ export function apply(ctx, config) {
     }
     await send(
       chatState.chatId,
-      `🆕 ${tr('New session started in this topic.', 'В этом топике начата новая сессия.', '已在此主题开始新会话。')}` +
+      `🆕 ${chatState.hasTopics === false
+        ? tr('New session started in this chat.', 'В этом чате начата новая сессия.', '已在此群开始新会话。')
+        : tr('New session started in this topic.', 'В этом топике начата новая сессия.', '已在此主题开始新会话。')}` +
         (typeof previousId === 'string'
           ? `\n${tr('The previous session stays in DSH', 'Предыдущая сессия осталась в DSH', '原会话保留在 DSH 里')}: <code>${escapeHtml(previousId)}</code>`
           : ''),
@@ -5315,7 +5354,9 @@ export function apply(ctx, config) {
       chatState.chatId,
       chatState.threadId,
       messageId,
-      `<b>${tr('Which workspace should this topic use?', 'Какой workspace использовать в этом топике?', '这个主题使用哪个工作区？')}</b>`,
+      `<b>${chatState.hasTopics === false
+        ? tr('Which workspace should this chat use?', 'Какой workspace использовать в этом чате?', '这个群使用哪个工作区？')
+        : tr('Which workspace should this topic use?', 'Какой workspace использовать в этом топике?', '这个主题使用哪个工作区？')}</b>`,
       rows,
       signal,
     )
@@ -5345,7 +5386,9 @@ export function apply(ctx, config) {
       chatState.threadId,
       messageId,
       `<b>${escapeHtml(workspace.title || basename(workspace.path))}</b>\n\n` +
-        tr('Start a new session, or continue an existing one in this topic.', 'Начни новую сессию или продолжи существующую в этом топике.', '在此主题开始新会话，或继续已有会话。') +
+        (chatState.hasTopics === false
+          ? tr('Start a new session, or continue an existing one in this chat.', 'Начни новую сессию или продолжи существующую в этом чате.', '在此群开始新会话，或接手已有会话。')
+          : tr('Start a new session, or continue an existing one in this topic.', 'Начни новую сессию или продолжи существующую в этом топике.', '在此主题开始新会话，或继续已有会话。')) +
         (records.some((record) => Object.entries(state.threads).some(([key, bound]) => bound === record.header.id && key !== chatState.key))
           ? `\n🔗 ${tr('is bound to another topic and moves here.', 'привязана к другому топику и переедет сюда.', '已绑定到另一个主题，将移到这里。')}`
           : ''),
@@ -5526,6 +5569,9 @@ export function apply(ctx, config) {
     }
 
     const chatState = await chatFor(chat.id, threadId)
+    // Decide later entry points on the chat type the update reports: a plain
+    // group has no topics, so a session binds to the chat itself.
+    chatState.hasTopics = chatSupportsTopics(chat)
     // Forwarded text is content, never an answer to a pending question or a command.
     if (!forwarded && await consumeQuestionReply(chatState, text ?? '', signal)) return
     const inSession = typeof chatState.sessionId === 'string'
@@ -5623,6 +5669,10 @@ export function apply(ctx, config) {
       return
     }
     if (command === '/topic') {
+      if (chatState.hasTopics === false) {
+        await send(chat.id, tr('This chat has no topics. /topic works in a group with Topics enabled.', 'В этом чате нет топиков. /topic работает в группе с включёнными Topics.', '这个群没有主题，/topic 只对开启了 Topics 的群有效。'), signal, threadId)
+        return
+      }
       const sub = (parts[1] ?? '').toLowerCase()
       if (sub === 'delete') {
         const target = parts.slice(2).join(' ').trim()
@@ -5723,7 +5773,9 @@ export function apply(ctx, config) {
       return
     }
     if (command === '/new') {
-      if (isAllThread(threadId)) {
+      // /new in All: a topic chat gets a new topic; a chat without topics
+      // rebinds itself to a fresh session (the branch below).
+      if (isAllThread(threadId) && chatState.hasTopics !== false) {
         await createNewSessionTopic(chat.id, threadId, signal, defaultWorkspaceCwd())
         return
       }
@@ -5744,7 +5796,7 @@ export function apply(ctx, config) {
       return
     }
     if (command === '/workspace') {
-      if (isAllThread(threadId)) {
+      if (isAllThread(threadId) && chatState.hasTopics !== false) {
         await send(chat.id, tr('Use /workspace inside a topic.', 'Используй /workspace внутри топика.', '在主题里使用 /workspace。'), signal, threadId)
         return
       }
@@ -5828,6 +5880,10 @@ export function apply(ctx, config) {
         await send(chat.id, tr('Stop the current task before forking.', 'Останови текущую задачу перед форком.', '分叉前请先停止当前任务。'), signal, threadId)
         return
       }
+      if (chatState.hasTopics === false) {
+        await send(chat.id, tr('Forking opens a new topic. Use a group with Topics, or fork from the DSH Web UI.', 'Форк открывает новый топик. Используй группу с Topics или форкни в веб-интерфейсе DSH.', '分叉需要一个新主题来安放；请用开启了 Topics 的群，或在 DSH 的 Web 界面里分叉。'), signal, threadId)
+        return
+      }
       const controller = ctx.get('sessionController')
       if (controller === undefined || typeof controller.fork !== 'function') {
         await send(chat.id, tr('Session forking is unavailable in this profile.', 'Форк сессий недоступен в этом профиле.', '这个配置（profile）不支持会话分叉。'), signal, threadId)
@@ -5870,6 +5926,10 @@ export function apply(ctx, config) {
     }
 
     if (command === '/rename') {
+      if (chatState.hasTopics === false) {
+        await send(chat.id, tr('This chat has no topics to rename. Rename the session in the DSH Web UI instead.', 'В этом чате нет топиков для переименования. Переименуй сессию в веб-интерфейсе DSH.', '这个群没有主题可改名；会话标题请在 DSH 的 Web 界面里改。'), signal, threadId)
+        return
+      }
       if (!inSession || threadId === undefined) {
         await send(chat.id, tr('Only a session topic can be renamed.', 'Переименовать можно только topic сессии.', '只有会话主题可以重命名。'), signal, threadId)
         return
@@ -6357,7 +6417,19 @@ export function apply(ctx, config) {
     // Who is writing, when, and what the message replies to or forwards are
     // recorded on the prompt's source (see `promptDetails`).
     rememberPrompt(chatId, prompt)
-    const route = routeMessage({ threadId, inSession: typeof chatState.sessionId === 'string' })
+    const inSession = typeof chatState.sessionId === 'string'
+    if (chatState.hasTopics === false) {
+      // A chat without topics (a plain group) has one conversation slot:
+      // continue the bound session, else ask for the workspace, bind the chat
+      // itself and run this message.
+      if (inSession) {
+        await runAgent(chatState, prompt.text, signal, prompt.attachments, prompt.messageId)
+        return
+      }
+      await askTopicBinding(chatState, prompt, signal)
+      return
+    }
+    const route = routeMessage({ threadId, inSession })
     if (route === 'new-topic') {
       await createNewSessionTopic(chatId, threadId, signal, defaultWorkspaceCwd(), prompt.text, prompt.attachments, prompt.messageId)
       return

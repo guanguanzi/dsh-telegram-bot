@@ -313,7 +313,7 @@ export function makeTelegram() {
     }
     return request
   }
-  const pushCallback = (threadId, data, callbackMessageId, from = { id: 42 }) => {
+  const pushCallback = (threadId, data, callbackMessageId, from = { id: 42 }, chat = { id: 100, type: 'private' }) => {
     updateId += 1
     pending.push({
       update_id: updateId,
@@ -321,7 +321,7 @@ export function makeTelegram() {
         id: `cb-${updateId}`,
         from,
         data,
-        message: { message_id: callbackMessageId, chat: { id: 100, type: 'private' }, message_thread_id: threadId },
+        message: { message_id: callbackMessageId, chat, message_thread_id: threadId },
       },
     })
   }

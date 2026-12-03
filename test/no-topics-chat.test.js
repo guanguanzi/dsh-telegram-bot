@@ -1,0 +1,127 @@
+import './setup-home.js'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { start, wait } from './fakes.js'
+
+// A plain group has no topics: one session binds to the chat itself.
+
+const GROUP = { id: -100200, type: 'group', title: 'Team' }
+const FORUM = { id: -100300, type: 'supergroup', title: 'Forum', is_forum: true }
+
+/** How many times the bot tried to create a topic. */
+function topicCreations(telegram) {
+  return telegram.calls.filter((call) => call.method === 'createForumTopic').length
+}
+
+/** Every text the bot sent or edited into a menu, oldest first. */
+function sentTexts(telegram) {
+  return telegram.calls
+    .filter((call) => call.method === 'sendMessage' || call.method === 'editMessageText')
+    .map((call) => String(call.body.text ?? ''))
+}
+
+/** The inline keyboard of the last message that carried one. */
+function lastKeyboard(telegram) {
+  const call = telegram.calls
+    .filter((entry) => entry.method === 'sendMessage' && entry.body.reply_markup !== undefined)
+    .at(-1)
+  return (call?.body.reply_markup?.inline_keyboard ?? []).flat()
+}
+
+/** Whether an agent received a prompt containing this text. */
+function received(agent, text) {
+  return (agent?.received ?? []).some((message) => (message.content ?? [])
+    .some((block) => typeof block.text === 'string' && block.text.includes(text)))
+}
+
+test('a plain group asks for a workspace and binds the chat, not a topic', async () => {
+  const run = await start({ language: 'zh', allowedChats: [String(GROUP.id)] })
+  try {
+    run.telegram.push({ chat: GROUP, text: '看下这个 bug' })
+    await wait(300)
+    assert.equal(topicCreations(run.telegram), 0, 'no topic is created in a chat without topics')
+    assert.ok(sentTexts(run.telegram).some((text) => text.includes('这个群使用哪个工作区')), 'the workspace question is chat-specific')
+    assert.deepEqual(lastKeyboard(run.telegram).map((button) => button.callback_data), ['tw:workspace-default', 'tw:workspace-notes'])
+
+    run.telegram.pushCallback(undefined, 'tw:workspace-default', 1, { id: 42 }, GROUP)
+    await wait(250)
+    assert.ok(sentTexts(run.telegram).some((text) => text.includes('在此群开始新会话')), 'the session picker speaks about the chat')
+
+    run.telegram.pushCallback(undefined, 'tn:workspace-default', 1, { id: 42 }, GROUP)
+    await wait(400)
+    const state = await run.readState()
+    const sessionId = state.threads[`${GROUP.id}:0`]
+    assert.equal(typeof sessionId, 'string', 'the chat itself is the binding slot')
+    assert.equal(state.sessions[sessionId].chatId, GROUP.id)
+    assert.equal(state.sessions[sessionId].threadId, undefined, 'no topic thread is recorded')
+    assert.equal(topicCreations(run.telegram), 0)
+    assert.ok(received(run.host.live.get(sessionId), '看下这个 bug'), 'the message that opened the group ran once the session was bound')
+  } finally {
+    run.stop()
+  }
+})
+
+test('a bound plain group takes further messages without creating topics', async () => {
+  const initialState = {
+    sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },
+    threads: { [`${GROUP.id}:0`]: 'session-chat' },
+  }
+  const run = await start({ language: 'zh', allowedChats: [String(GROUP.id)] }, initialState)
+  try {
+    const agent = run.host.makeAgent('session-chat', '/tmp/notes')
+    run.telegram.push({ chat: GROUP, text: '继续' })
+    await wait(300)
+    assert.equal(topicCreations(run.telegram), 0)
+    assert.ok(received(agent, '继续'), 'the prompt reached the bound session')
+  } finally {
+    run.stop()
+  }
+})
+
+test('Continue in Telegram binds an existing session to the plain group', async () => {
+  const run = await start({ language: 'zh', allowedChats: [String(GROUP.id)] })
+  try {
+    run.host.sessionRecords.push({ header: { id: 'session-existing', cwd: '/tmp/notes', createdAt: 1 }, live: false })
+    run.telegram.pushCallback(undefined, 'c:session-existing', 5, { id: 42 }, GROUP)
+    await wait(400)
+    const state = await run.readState()
+    assert.equal(state.threads[`${GROUP.id}:0`], 'session-existing', 'the picked session owns the chat')
+    assert.equal(topicCreations(run.telegram), 0)
+  } finally {
+    run.stop()
+  }
+})
+
+test('a forum supergroup still opens sessions in topics', async () => {
+  const run = await start({ language: 'zh', allowedChats: [String(FORUM.id)] })
+  try {
+    run.telegram.push({ chat: FORUM, text: '看下这个 bug' })
+    await wait(300)
+    assert.equal(topicCreations(run.telegram), 1, 'a forum chat keeps the topic-per-session flow')
+  } finally {
+    run.stop()
+  }
+})
+
+test('topic-only commands explain the chat has no topics', async () => {
+  const initialState = {
+    sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },
+    threads: { [`${GROUP.id}:0`]: 'session-chat' },
+  }
+  const run = await start({ language: 'zh', allowedChats: [String(GROUP.id)] }, initialState)
+  try {
+    run.host.makeAgent('session-chat', '/tmp/notes')
+    for (const [command, expected] of [
+      ['/rename 新名字', '这个群没有主题可改名'],
+      ['/fork', '分叉需要一个新主题来安放'],
+      ['/topic wipe', '这个群没有主题，/topic 只对开启了 Topics 的群有效'],
+    ]) {
+      run.telegram.push({ chat: GROUP, text: command })
+      await wait(250)
+      assert.ok(sentTexts(run.telegram).some((text) => text.includes(expected)), `${command} explains itself`)
+    }
+    assert.equal(topicCreations(run.telegram), 0)
+  } finally {
+    run.stop()
+  }
+})
