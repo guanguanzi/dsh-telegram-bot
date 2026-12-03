@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.1-zh.1
+
+Member-id setup and quieter groups. The Chinese localization is unchanged.
+
+- `/id` before the allowlist: in an allowed group, a member who is not yet in `allowedUsers` can send `/id` and receive their user id, the chat id and the topic id. No session is created, and a chat that is not allowed still gets no response; this gives the owner the id they need to add the member.
+- Quiet groups: `groupQuiet` now also hides the `⏳ Generating…` placeholder and the steer acknowledgement (`👀` reaction or `↪️ Sent to the running turn.`), besides reasoning and tool calls. Quiet groups get the finished answer whole; private chats keep `showThinking` / `showToolCalls` and the steer acknowledgement.
+- Tests: 192 passing (190 before), including the pre-allowlist `/id` reply and the quiet-group steer/placeholder checks in `test/no-topics-chat.test.js`.
+
 ## 0.21.0-zh.1
 
 Session-mode picker for new Telegram sessions. The Chinese localization is unchanged.
