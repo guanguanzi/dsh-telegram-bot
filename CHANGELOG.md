@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.2-zh.1
+
+Merge upstream 0.19.0. No behaviour change for the fork.
+
+- Upstream 0.19.0 ships the Chinese localization contributed from this fork. The fork keeps its own package name (`@guanguanzi/dsh-telegram-bot-zh`), so its loader id and `plugins.bundle.config` key stay as they are.
+- Docs: upstream speaks Chinese since 0.19.0, so the READMEs point users who only want Chinese at `@soffits/dsh-telegram-bot@latest`; the merge and localization notes no longer claim 0.18.1 parity and use the `zh` branch.
+- Tests: 193 passing (192 before), including a check that the bundle settings slot key equals the package name.
+
 ## 0.21.1-zh.1
 
 Member-id setup and quieter groups. The Chinese localization is unchanged.
