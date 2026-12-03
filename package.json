@@ -1,6 +1,6 @@
 {
   "name": "@guanguanzi/dsh-telegram-bot-zh",
-  "version": "0.20.0-zh.1",
+  "version": "0.21.0-zh.1",
   "description": "Telegram 会话、主题、模型控制与审批，中文汉化版（Chinese localization of @soffits/dsh-telegram-bot for DeepSeek Harness）",
   "type": "module",
   "main": "./index.js",

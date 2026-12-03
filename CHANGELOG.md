@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0-zh.1
+
+Session-mode picker for new Telegram sessions. The Chinese localization is unchanged.
+
+- Workspace flow: after choosing a workspace, the session picker has a **Session mode** row. It lists the deployment's Agent presets (broken declarations omitted) and remembers the choice for that chat; **New session** then mounts it. Without a choice, `groupPreset` (group chats) or `agentPreset` (private chats) remains the default.
+- Session menu: the session controls panel has a **New session mode** row. Picking a mode there changes what `/new` uses next.
+- `/new` reuses the last picked mode; existing sessions keep the preset revision they started with.
+- Tests: 190 passing (188 before), including the workspace-flow and menu pickers in `test/no-topics-chat.test.js`.
+
 ## 0.20.0-zh.1
 
 Group chats without topics, approvals on both surfaces, and quieter groups. The Chinese localization is unchanged.
