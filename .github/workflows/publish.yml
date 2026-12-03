@@ -9,6 +9,10 @@ permissions:
 
 jobs:
   publish:
+    # Upstream only: this package is @soffits/dsh-telegram-bot and its npm trusted
+    # publisher names this repository. A fork with its own npm package must change
+    # this guard (and package.json) to publish from its own repository.
+    if: github.repository == 'soffits/dsh-telegram-bot'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
