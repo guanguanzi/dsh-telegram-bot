@@ -169,6 +169,8 @@ token 字段只报告“是否已配置”。通过环境变量提供的 token �
 6. 新建一个主题并在里面发消息。先选工作区，再选 **New session** 或列表里的已有会话。你的消息会在那个会话里执行。
 7. 选完工作区后，会话选择器里会多一行 **会话模式**，可以给这个新会话选 Agent 预设（Standard、自定义预设等）；不选就用 `groupPreset`（群聊）或 `agentPreset`（私聊）的默认。选择会记在这个聊天里，之后 `/new` 也沿用；会话菜单里的「新会话模式」随时可以改。
 
+群成员还没在 **Allowed users** 里时，只要这个群在 **Allowed chats** 里，发 `/id` 会收到自己的 user id、群 id 和 topic id（不会建会话）；把这个 user id 加进 **Allowed users** 就能对话。
+
 在 **All** 里发消息会让 Telegram 为它建一个主题；机器人把它当新主题处理，并询问工作区（如果 Telegram 把消息投递到 All，机器人就在默认工作区开一个新主题）。聊天级命令是例外：`/start`、`/help`、`/sessions`、`/status`、`/menu`、`/id`、`/ping`、`/restart` 在 **All** 里发送、Telegram 又为它建了主题时，机器人会在 **All** 里回答并删掉那个主题；删不掉就留一条短说明。**All** 里的 `/sessions` 仍然会在新主题里打开已有会话，`/fork`、`/last` 等命令照旧。
 
 旧版本绑定的主题在升级后保留会话。

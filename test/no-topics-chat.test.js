@@ -69,6 +69,22 @@ test('a plain group asks for a workspace and binds the chat, not a topic', async
   }
 })
 
+
+test('an unauthorized group member can read their id with /id', async () => {
+  const run = await start({ language: 'en', allowedChats: [String(GROUP.id)] })
+  try {
+    run.telegram.push({ chat: GROUP, from: { id: 99, first_name: 'Bo' }, text: '/id' })
+    await wait(300)
+    const reply = sentTexts(run.telegram).find((text) => text.includes('User:'))
+    assert.ok(reply !== undefined, 'the bot answers /id before the user is allowed')
+    assert.match(reply, /<code>99<\/code>/)
+    assert.match(reply, new RegExp(`<code>${GROUP.id}</code>`))
+    assert.equal(run.host.created.length, 0, 'no session is created for the stranger')
+  } finally {
+    run.stop()
+  }
+})
+
 test('a bound plain group takes further messages without creating topics', async () => {
   const initialState = {
     sessions: { 'session-chat': { sessionId: 'session-chat', chatId: GROUP.id, title: 'Team chat', cwd: '/tmp/notes', updatedAt: 1 } },

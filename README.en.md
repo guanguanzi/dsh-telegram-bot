@@ -158,6 +158,8 @@ The token field only reports whether a token is configured. A token supplied thr
 6. Create a topic and send a message in it. Choose a workspace, then **New session** or one of the listed sessions. Your message runs in that session.
 7. After the workspace choice, the session picker has a **Session mode** row: pick the Agent preset for that new session (Standard, a custom persona, …). Leaving it alone uses `groupPreset` (group chats) or `agentPreset` (private chats); the choice is remembered for this chat, so `/new` reuses it, and the session menu's **New session mode** button changes it at any time.
 
+A group member who is not in **Allowed users** yet can send `/id` in an allowed group: the bot answers with their user id, the chat id and the topic id, and creates no session. Add that user id to **Allowed users** to let them talk.
+
 A message sent in **All** makes Telegram create a topic for it; the bot treats it like any new topic and asks for the workspace (if Telegram delivers it to All instead, the bot opens a new topic in the default workspace). Chat-wide commands are the exception: when `/start`, `/help`, `/sessions`, `/status`, `/menu`, `/id`, `/ping` or `/restart` is sent in **All** and Telegram makes a topic for it, the bot answers in **All** and deletes that topic. If the topic cannot be deleted, it leaves a short note there. `/sessions` in **All** still opens existing sessions in new topics, and commands such as `/fork` and `/last` work as before.
 
 Topics bound by an earlier version keep their sessions after an upgrade.

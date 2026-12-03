@@ -377,6 +377,18 @@ export function apply(ctx, config) {
       && chat.chatId < 0
   }
 
+  /** Whether a message is the /id command, with or without @botname. */
+  function isIdCommand(text) {
+    return normalizeCommand(String(text ?? '').trim().split(/\s+/u)[0]) === '/id'
+  }
+
+  /** The id reply shared by /id and the pre-allowlist group answer. */
+  function idText(from, chat, threadId) {
+    return `${tr('User', 'Пользователь', '用户')}: <code>${from.id}</code>\n` +
+      `${tr('Chat', 'Чат', '聊天')}: <code>${chat.id}</code>\n` +
+      `${tr('Topic', 'Топик', '主题')}: <code>${threadId ?? 0}</code>`
+  }
+
   /** The Web model picker's catalog, read through the session controller. */
   const modelCatalog = createModelCatalog(ctx)
 
@@ -5788,6 +5800,13 @@ export function apply(ctx, config) {
       if (typeof directTopicId === 'number') rememberDirectTopic(chat.id, threadId, directTopicId)
     }
     if (!allowedUser || !allowedChat) {
+      // A group member cannot be allowed before the owner knows their id.
+      // Answer /id for a denied sender in an allowed group, with no session
+      // and no other access; an unknown chat still gets nothing.
+      if (allowedChat && !allowedUser && chat.type !== 'private' && !forwarded && isIdCommand(text)) {
+        await send(chat.id, idText(from, chat, threadId), signal, threadId)
+        return
+      }
       // Setup hint: an empty user list is the first-run state. Tell a private
       // caller their ids once, so they can be pasted into Settings. Once the
       // list is non-empty, unauthorized callers get no response.
@@ -5914,12 +5933,7 @@ export function apply(ctx, config) {
       return
     }
     if (command === '/id') {
-      await send(
-        chat.id,
-        `${tr('User', 'Пользователь', '用户')}: <code>${from.id}</code>\n${tr('Chat', 'Чат', '聊天')}: <code>${chat.id}</code>\n${tr('Topic', 'Топик', '主题')}: <code>${threadId ?? 0}</code>`,
-        signal,
-        threadId,
-      )
+      await send(chat.id, idText(from, chat, threadId), signal, threadId)
       return
     }
     if (command === '/topic') {
