@@ -2,7 +2,7 @@
 
 > **Chinese localization fork** of [soffits/dsh-telegram-bot](https://github.com/soffits/dsh-telegram-bot) (MIT).
 > The bot's Telegram messages, its command menu and the Web settings page speak Chinese; the Chinese README is [README.md](README.md).
-> Install this fork: `npx @deepseek-ai/dsh plugin --profile web add github:guanguanzi/dsh-telegram-bot#<commit>`.
+> Install this fork: `npx @deepseek-ai/dsh plugin --profile web add @guanguanzi/dsh-telegram-bot-zh`.
 
 > This is a maintained fork of [Boobaw/dsh-telegram-bot](https://github.com/Boobaw/dsh-telegram-bot) with `/new`, user-created topics with a workspace picker, two-way sync, sending into topics by thread id, and reply, quote and forward context. See [MAINTAINING.md](MAINTAINING.md) for what differs and how upstream changes are merged in.
 
@@ -76,7 +76,13 @@ BotFather: **Bot Settings → Threaded mode → Enable**. Leave **Disallow users
 
 ## Install
 
-From this fork on GitHub (the Chinese localization; pin a commit for a stable install):
+From npm (the Chinese localization):
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web add @guanguanzi/dsh-telegram-bot-zh
+```
+
+From GitHub, pinned to a commit:
 
 ```bash
 npx @deepseek-ai/dsh plugin --profile web add github:guanguanzi/dsh-telegram-bot#<commit>
@@ -88,14 +94,13 @@ From a clone of this repository:
 npx @deepseek-ai/dsh plugin --profile web add .
 ```
 
-From npm, the upstream fork without the Chinese localization:
+The upstream fork, without the Chinese localization:
 
 ```bash
 npx @deepseek-ai/dsh plugin --profile web add @soffits/dsh-telegram-bot@latest
 ```
 
 The unscoped `dsh-telegram-bot` package on npm is the upstream release without these features.
-This localization fork is not published to npm.
 
 ### Language
 
