@@ -9,10 +9,10 @@ permissions:
 
 jobs:
   publish:
-    # Upstream only: this package is @soffits/dsh-telegram-bot and its npm trusted
-    # publisher names this repository. A fork with its own npm package must change
-    # this guard (and package.json) to publish from its own repository.
-    if: github.repository == 'soffits/dsh-telegram-bot'
+    # This fork publishes its own package (@guanguanzi/dsh-telegram-bot-zh); the
+    # npm trusted publisher for that package names this repository and workflow.
+    # Keep the guard so a further downstream fork cannot publish with our identity.
+    if: github.repository == 'guanguanzi/dsh-telegram-bot'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -31,7 +31,14 @@ jobs:
       # Trusted publishing (OIDC): no npm token is stored; npm signs in with the workflow's identity and adds provenance.
       - name: Publish to npm
         run: |
-          case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
+          # The Chinese fork ships every release as a -zh.N version; install it as
+          # `latest` so `dsh plugin add @guanguanzi/dsh-telegram-bot-zh` gets it.
+          # Other prereleases keep npm's `next` tag.
+          case "$GITHUB_REF_NAME" in
+            *-zh.*) tag=latest ;;
+            *-*) tag=next ;;
+            *) tag=latest ;;
+          esac
           npm publish --access public --tag "$tag"
       - name: GitHub release
         env:
