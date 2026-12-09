@@ -86,7 +86,7 @@ import { postPrincipal, telegramUserPrincipal } from './sender.js'
 import { clientTimeZone, formatTelegramDate, resolveTimeZone } from './clock.js'
 import { loadState, STATE_PATH } from './state.js'
 import { createUpdateAdmission } from './update-ledger.js'
-import { publishStatus } from './status.js'
+import { publishNotifyTarget, publishStatus } from './status.js'
 import { deliveredToTopic, isAutoCommandTopic, isPlaceholderTitle, isTopicGone, plannedTitle, resolveSendTarget, sessionTitleOf, topicNameOf, topicTargetFor, uploadMethod } from './topics.js'
 import { spokenMediaOf } from './voice.js'
 import { createStickerLibrary, describeSticker, STICKER_PREVIEW_DIR } from './stickers.js'
@@ -4438,7 +4438,7 @@ export function apply(ctx, config) {
    * Errors a retry cannot fix (an unknown thread id, a bad file, a send that
    * already reached Telegram in part) carry `retryable: false`.
    * @param request - `{ to, chat, text, files, from, format, silent, asVoice }`;
-   *   `to` is the topic's thread id; the message goes to the chat the bot saw
+   *   `to` is the topic's thread id, or `notify` for the notification topic; the message goes to the chat the bot saw
    *   that thread in, or to `chat` when given (needed only when two chats
    *   share the id); `from` may hold `label` (who sent it), `job` (a job name)
    *   and `sessionId` (the sender session; the bound session sending into
@@ -4452,7 +4452,84 @@ export function apply(ctx, config) {
    * @param signal - request lifetime.
    * @returns where it went and whether the session recorded it.
    */
-  async function sendToTopic(request, signal = bridgeAbort.signal) {
+  /** Alias that addresses the notification topic instead of a thread id. */
+  const NOTIFY_TARGET = 'notify'
+
+  /**
+   * @param target - send target: a thread id, or the `notify` alias.
+   * @returns whether the notification topic is meant.
+   */
+  function isNotifyTarget(target) {
+    return typeof target === 'string' && target.trim().toLowerCase() === NOTIFY_TARGET
+  }
+
+  /**
+   * Remember the notification topic, publish it for out-of-process senders and
+   * answer the send target.
+   * @param chatId - chat holding the topic.
+   * @param threadId - its thread id.
+   * @returns `{ chatId, threadId }`.
+   */
+  function rememberNotifyTarget(chatId, threadId) {
+    state.notifyThread = { chatId, threadId }
+    void persistState()
+    void publishNotifyTarget({
+      chatId,
+      threadId,
+      name: state.topicNames?.[`${chatId}:${threadId}`] ?? null,
+      updatedAt: new Date().toISOString(),
+    })
+    return { chatId, threadId }
+  }
+
+  /**
+   * Resolve the `notify` target: `notifyTopic` when pinned, the topic used
+   * before, the topic named `notifyTopicName` in the control chat, or one
+   * created there now.
+   * @param signal - runtime lifetime.
+   * @returns `{ chatId, threadId }`.
+   */
+  async function resolveNotifyTarget(signal) {
+    const pinned = typeof config.notifyTopic === 'string' ? config.notifyTopic.trim() : ''
+    const control = controlChatOf(config)
+    const controlId = typeof control === 'number' ? control : undefined
+    if (pinned.length > 0) {
+      if (!/^\d+$/u.test(pinned)) {
+        throw new Error(tr('notifyTopic must be a numeric topic thread id (/id in the topic shows it).', 'notifyTopic должен быть числовым thread id темы.', 'notifyTopic 要填主题的数字 thread id（在主题里发 /id 查看）。'))
+      }
+      const threadId = Number(pinned)
+      const owners = knownTopicKeys()
+        .map((key) => key.match(/^(-?\d+):(\d+)$/u))
+        .filter((match) => match !== null && Number(match[2]) === threadId)
+        .map((match) => Number(match[1]))
+      const chatId = owners[0] ?? controlId
+      if (chatId === undefined) {
+        throw new Error(tr('notifyTopic is set but no chat is known for it; set controlChat as well.', 'notifyTopic задан, но чат неизвестен; задай controlChat.', '设了 notifyTopic 但找不到它所在的 chat；请同时设置 controlChat。'))
+      }
+      return rememberNotifyTarget(chatId, threadId)
+    }
+    const remembered = state.notifyThread
+    if (remembered !== null && typeof remembered === 'object'
+      && Number.isSafeInteger(remembered.chatId) && Number.isSafeInteger(remembered.threadId)
+      && knownTopicKeys().includes(`${remembered.chatId}:${remembered.threadId}`)) {
+      return { chatId: remembered.chatId, threadId: remembered.threadId }
+    }
+    if (controlId === undefined) {
+      throw new Error(tr('No control chat: set controlChat (or put a numeric user id first in allowedUsers) so the bot can open the notification topic.', 'Нет control chat: задай controlChat.', '没有控制聊天：请设置 controlChat（或把数字 user id 放在 allowedUsers 第一位），机器人才能建通知主题。'))
+    }
+    const wanted = typeof config.notifyTopicName === 'string' && config.notifyTopicName.trim().length > 0 ? config.notifyTopicName.trim() : '通知'
+    const known = Object.entries(state.topicNames ?? {}).find(([key, value]) => key.startsWith(`${controlId}:`) && value === wanted)
+    if (known !== undefined) {
+      return rememberNotifyTarget(controlId, Number(known[0].slice(String(controlId).length + 1)))
+    }
+    const threadId = await createTopic(controlId, wanted, signal)
+    if (threadId === undefined) {
+      throw new Error(tr('Telegram did not create the notification topic.', 'Telegram не создал тему уведомлений.', 'Telegram 没能创建通知主题。'))
+    }
+    return rememberNotifyTarget(controlId, threadId)
+  }
+
+  async function deliverToTopic(request, signal = bridgeAbort.signal) {
     await stateReady
     if (lifetime === undefined) throw new Error('The Telegram bot is not running.')
     const text = typeof request?.text === 'string' ? request.text : ''
@@ -4477,7 +4554,9 @@ export function apply(ctx, config) {
     let chatId
     let threadId
     try {
-      ({ chatId, threadId } = resolveSendTarget(knownTopicKeys(), request?.chat, request?.to))
+      ({ chatId, threadId } = isNotifyTarget(request?.to)
+        ? await resolveNotifyTarget(signal)
+        : resolveSendTarget(knownTopicKeys(), request?.chat, request?.to))
     } catch (error) {
       throw finalError(error)
     }
@@ -4518,7 +4597,9 @@ export function apply(ctx, config) {
     } catch (error) {
       // call() has already dropped the topic's binding and name.
       if (isTopicGone(messageOf(error))) {
-        throw finalError(`Telegram thread ${threadId} no longer exists; the bot forgot it.`)
+        const gone = finalError(`Telegram thread ${threadId} no longer exists; the bot forgot it.`)
+        gone.topicGone = true
+        throw gone
       }
       // Part of it is in Telegram already; sending again would repeat that part.
       throw messageIds.length > 0 ? finalError(`${messageOf(error)} (after ${messageIds.length} message(s) were sent)`) : error
@@ -4608,6 +4689,25 @@ export function apply(ctx, config) {
       ...(note === undefined ? {} : { note }),
       messageIds,
       ...(actionToken === undefined ? {} : { actions: actionToken }),
+    }
+  }
+
+  /**
+   * Send into a topic. A failed `notify` send that lost its topic forgets the
+   * topic and opens a fresh one, so the alias keeps working after a deletion.
+   * @param request - see deliverToTopic.
+   * @param signal - request lifetime.
+   * @returns where it went and whether the session recorded it.
+   */
+  async function sendToTopic(request, signal = bridgeAbort.signal) {
+    try {
+      return await deliverToTopic(request, signal)
+    } catch (error) {
+      if (!isNotifyTarget(request?.to) || error?.topicGone !== true) throw error
+      state.notifyThread = null
+      void persistState()
+      void publishNotifyTarget(null)
+      return deliverToTopic(request, signal)
     }
   }
 
@@ -7250,7 +7350,8 @@ export function apply(ctx, config) {
   const topicService = {
     /**
      * @param request - `{ to, chat, text, files, from, format, silent, asVoice }`:
-     *   `to` is the topic's thread id, sent to the chat that owns it (`chat`
+     *   `to` is the topic's thread id — or `notify` for the notification topic,
+     *   created on first use — sent to the chat that owns it (`chat`
      *   picks one when several chats share the id), `text` Markdown unless
      *   `format` says `html` or `plain`, `files` absolute paths, `from`
      *   `{ job, sessionId, label }` naming the sender, `silent` no
@@ -7278,11 +7379,11 @@ export function apply(ctx, config) {
   /** Model-facing tool for sending into a topic; see sendToTopic. */
   const sendTool = {
     name: 'telegram_send',
-    description: 'Send a message, and optionally files, into a Telegram topic of the Telegram bot, addressed by its numeric thread id. The message appears in the topic and is recorded in the session bound to that topic, files and pictures included, so it also shows there in the Web UI; that session reads it at its next step, and no turn is started. Use it to notify the user on Telegram. It goes to the chat that owns the thread; fails on a thread id the bot does not know.',
+    description: 'Send a message, and optionally files, into a Telegram topic of the Telegram bot, addressed by its numeric thread id or by "notify" for the notification topic. The message appears in the topic and is recorded in the session bound to that topic, files and pictures included, so it also shows there in the Web UI; that session reads it at its next step, and no turn is started. Use it to notify the user on Telegram. It goes to the chat that owns the thread; fails on a thread id the bot does not know.',
     parameters: {
       type: 'object',
       properties: {
-        thread: { type: 'string', description: 'Numeric Telegram thread id of the topic (/id in the topic shows it).' },
+        thread: { type: 'string', description: 'Numeric Telegram thread id of the topic (/id in the topic shows it), or "notify" for the notification topic.' },
         chat: { type: 'string', description: 'Numeric chat id; only needed when the error says several chats share the thread id.' },
         text: { type: 'string', description: 'Message text; Markdown is converted for Telegram.' },
         files: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of files to attach.' },

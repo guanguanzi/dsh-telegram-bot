@@ -29,6 +29,16 @@ export const Config = z.object({
    */
   controlChat: z.string().default('').volatile(),
   /**
+   * Topic that receives notifications from other components. It is addressed by
+   * the alias `notify` (`dsh-telegram-send --to notify`, an agent tool call with
+   * `thread: "notify"`, or `ctx.get('telegramTopics').send({ to: 'notify' })`).
+   * A numeric thread id pins an existing topic; empty means the topic named
+   * `notifyTopicName` in `controlChat`, created on first use.
+   */
+  notifyTopic: z.string().default('').volatile(),
+  /** Name of the notification topic created when `notifyTopic` is empty. */
+  notifyTopicName: z.string().default('通知').volatile(),
+  /**
    * Monotonic value the Restart button writes. Any settings update restarts the
    * runtime, but this field lets the button request a restart even when every
    * other field is unchanged.

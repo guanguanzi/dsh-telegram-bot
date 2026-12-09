@@ -126,6 +126,8 @@ npm 上不带 scope 的 `dsh-telegram-bot` 是更上游的发布版，也没有�
 | Allowed users | Telegram user id 或 `@用户名` |
 | Allowed chats | Telegram chat id 或 `@频道名` |
 | `controlChat` | 接收生命周期通知（“机器人已启用”、Threaded mode 警告）的 chat id 或 `@频道名`；空表示第一个允许用户的私聊 |
+| `notifyTopic` | 接收外部通知的主题：填数字 thread id 固定一个已有主题；空（默认）表示用 `controlChat` 里名为 `notifyTopicName` 的主题，第一次发通知时自动创建 |
+| `notifyTopicName` | 自动创建的通知主题名；默认 `通知` |
 | Show model thinking | 用临时消息显示推理过程 |
 | Show tool calls | 用临时消息显示工具调用 |
 | Quiet groups（`groupQuiet`） | 群聊里隐藏思考、工具调用、“生成中”占位和插入当前回合的提示；默认开，私聊仍按上面两个开关 |
@@ -216,6 +218,21 @@ token 字段只报告“是否已配置”。通过环境变量提供的 token �
 
 机器人创建主题时、Telegram 报告主题创建/重命名时、以及 `/rename` 时，会学习主题名，用在记录消息的标签和会话标题的占位符里。
 
+### 通知主题（`notify`）
+
+脚本、定时任务和其他插件不必先查 thread id：目标写 `notify`，机器人会用它自己的通知主题——`notifyTopic` 指定的那个，或 `controlChat` 里叫 `notifyTopicName`（默认“通知”）的主题，第一次发通知时自动创建。主题被删掉后再发会自动重建；解析结果写在 `$DSH_HOME/telegram/notify.json`，机器人不在时直连 Bot API 的脚本也能照着投递。
+
+```bash
+dsh-telegram-send --to notify --job backup "备份失败"
+curl -fsS localhost:8080/health || dsh-telegram-send --to notify "health check failed"
+```
+
+跨 profile / 跨 DSH_HOME 调用时，把 `DSH_HOME` 指到运行 tg 机器人的那个 home，spool 才对得上：
+
+```bash
+DSH_HOME=~/.dsh dsh-telegram-send --to notify "来自另一个 profile 的告警"
+```
+
 在 shell 里使用（不需要 bot token）：
 
 ```bash
@@ -234,7 +251,7 @@ dsh-telegram-send --thread 12345 --file /tmp/report.pdf "Monthly report"
 
 ```js
 const result = await ctx.get('telegramTopics').send({
-  to: '12345',                  // 主题的 thread id
+  to: '12345',                  // 主题的 thread id，或 'notify'
   text: 'Backup **finished**',
   files: ['/tmp/report.pdf'],   // 绝对路径，可选
   from: { job: 'backup', sessionId: 'session-…' }, // 可选；其他发送者用 `label`

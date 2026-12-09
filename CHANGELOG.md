@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+通知主题：其他程序不必再先查到 thread id。
+
+- `notify` 发送目标：`dsh-telegram-send --to notify`、`telegram_send` 工具的 `thread: "notify"`、以及 `ctx.get('telegramTopics').send({ to: 'notify' })` 都落到机器人自己的通知主题——`notifyTopic` 指定的主题，或 `controlChat` 里名为 `notifyTopicName`（默认「通知」）的主题，第一次发通知时自动创建。
+- 通知主题被删掉后再发会自动重建：发送失败于已删除的主题时忘掉旧 id、重新建一次再发。
+- 解析结果发布到 `$DSH_HOME/telegram/notify.json`，机器人不在时直连 Bot API 的脚本也能照它投递。
+- 文档：两个 README 增加「通知主题（`notify`）」一节、配置表两行，以及跨 DSH_HOME 调用的写法。
+- 测试：197 通过（193 之前），新增 `test/notify-topic.test.js`。
+
 ## 0.21.2-zh.1
 
 Merge upstream 0.19.0. No behaviour change for the fork.

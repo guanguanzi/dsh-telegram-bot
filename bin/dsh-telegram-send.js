@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util'
 import { enqueue, waitForResult } from '@soffits/dsh-plugin-sdk/channel'
 import { OUTBOX_DIR } from '../src/constants.js'
 
-const usage = `Usage: dsh-telegram-send --thread <thread-id> [--chat <chat-id>] [--file <path>]...
+const usage = `Usage: dsh-telegram-send --thread <thread-id>|--to notify [--chat <chat-id>] [--file <path>]...
                          [--job <name>] [--from-session <id>] [--from <label>]
                          [--format markdown|html|plain] [--silent] [--voice]
                          [--action <id>=<label>... --action-event <channel>
@@ -26,6 +26,12 @@ bound to that topic, without starting a turn. Long text is split into several
 Telegram messages. Files are shown by type: pictures inline, GIFs as
 animations, audio and video in Telegram's players, anything else as a document.
 
+  --to notify            send into the bot's notification topic instead of a
+                         thread id: the topic named by the plugin's
+                         \`notifyTopicName\` in its control chat, created on first
+                         use. This is what an alert from another program wants:
+                         no thread id to look up, and it survives the topic
+                         being recreated.
   --chat <id>            chat to send to; only needed when several chats have a
                          topic with that thread id (the bot otherwise uses the
                          chat it saw the thread in)
@@ -56,6 +62,7 @@ try {
     allowPositionals: true,
     options: {
       thread: { type: 'string', short: 't' },
+      to: { type: 'string' },
       chat: { type: 'string', short: 'c' },
       file: { type: 'string', short: 'f', multiple: true },
       from: { type: 'string' },
@@ -83,8 +90,13 @@ if (values.help) {
   process.stdout.write(`${usage}\n`)
   process.exit(0)
 }
-if (values.thread === undefined || !/^\d+$/u.test(values.thread.trim())) {
-  process.stderr.write(`--thread takes the topic's numeric thread id.\n\n${usage}\n`)
+const target = String(values.to ?? values.thread ?? '').trim()
+if (target.length === 0) {
+  process.stderr.write(`Give --thread <thread-id> or --to notify.\n\n${usage}\n`)
+  process.exit(2)
+}
+if (!/^\d+$/u.test(target) && target.toLowerCase() !== 'notify') {
+  process.stderr.write(`--thread takes the topic's numeric thread id; --to takes notify.\n\n${usage}\n`)
   process.exit(2)
 }
 if (values.chat !== undefined && !/^-?\d+$/u.test(values.chat.trim())) {
@@ -146,7 +158,7 @@ const sessionId = sessionIdOf(values['from-session'] ?? process.env.DSH_SESSION_
 if (sessionId !== undefined) from.sessionId = sessionId
 
 const id = await enqueue({
-  to: values.thread.trim(),
+  to: target,
   ...(values.chat === undefined ? {} : { chat: values.chat.trim() }),
   text,
   files,

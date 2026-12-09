@@ -128,6 +128,8 @@ Restart `dsh web` after installing or updating the plugin. Then open **Settings 
 | Allowed users | Telegram user ids or `@usernames` |
 | Allowed chats | Telegram chat ids or `@channelnames` |
 | `controlChat` | Chat id or `@channelname` for lifecycle notices ("Telegram bot enabled", Threaded mode warnings); empty means the private chat of the first allowed user |
+| `notifyTopic` | Topic for notifications from other components: a numeric thread id pins an existing topic; empty (default) means the topic named `notifyTopicName` in `controlChat`, created on first use |
+| `notifyTopicName` | Name of the notification topic created when `notifyTopic` is empty; default `通知` |
 | Show model thinking | Show reasoning in a temporary message |
 | Show tool calls | Show tool calls in a temporary message |
 | Quiet groups (`groupQuiet`) | Hide reasoning, tool calls, the “Generating” placeholder and steer acknowledgements in group chats; default on, private chats keep the switches above |
@@ -194,6 +196,21 @@ The bot also remembers each such send (`$DSH_HOME/telegram/sent-messages.json`: 
 
 The bot learns a topic's name when it creates the topic, when Telegram reports a topic being created or renamed, and on `/rename`, and uses it in the labels of recorded messages and as the placeholder in session titles.
 
+### The notification topic (`notify`)
+
+Scripts, scheduled jobs and other plugins need no thread id: address `notify`, and the bot uses its notification topic — the one `notifyTopic` pins, or the topic named `notifyTopicName` (default `通知`) in `controlChat`, created on first use. A deleted notification topic is recreated on the next send, and the resolved target is published to `$DSH_HOME/telegram/notify.json` so a script that has to fall back to the Bot API still knows where to post.
+
+```bash
+dsh-telegram-send --to notify --job backup "Backup failed"
+curl -fsS localhost:8080/health || dsh-telegram-send --to notify "health check failed"
+```
+
+From another profile or DSH home, point `DSH_HOME` at the home whose bot is running, so the spool matches:
+
+```bash
+DSH_HOME=~/.dsh dsh-telegram-send --to notify "Alert from another profile"
+```
+
 From a shell (no bot token needed):
 
 ```bash
@@ -212,7 +229,7 @@ From another Host plugin:
 
 ```js
 const result = await ctx.get('telegramTopics').send({
-  to: '12345',                  // the topic's thread id
+  to: '12345',                  // the topic's thread id, or 'notify'
   text: 'Backup **finished**',
   files: ['/tmp/report.pdf'],   // absolute paths, optional
   from: { job: 'backup', sessionId: 'session-…' }, // optional; `label` for other senders

@@ -630,7 +630,7 @@ test('the Host service posts into a topic by thread id and records it in the bou
       self: false,
     }, 'a post is not something the user typed, and DSH shows it as a notice without the client')
     await assert.rejects(run.host.provided.telegramTopics.send({ to: 4242, text: 'x' }), (error) => /Unknown thread id 4242/.test(error.message) && error.retryable === false)
-    await assert.rejects(run.host.provided.telegramTopics.send({ to: 'notify', text: 'x' }), (error) => /not a Telegram thread id/.test(error.message) && error.retryable === false)
+    await assert.rejects(run.host.provided.telegramTopics.send({ to: 'Build', text: 'x' }), (error) => /not a Telegram thread id/.test(error.message) && error.retryable === false)
     await assert.rejects(run.host.provided.telegramTopics.send({ to: 7100, text: 'x', files: [join(STATUS_DIR, 'missing.txt')] }), (error) => error.retryable === false)
     await assert.rejects(run.host.provided.telegramTopics.send({ to: 7100, text: ' ' }), (error) => /Nothing to send/.test(error.message) && error.retryable === false)
   } finally {
