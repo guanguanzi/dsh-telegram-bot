@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0-zh.1
 
 通知主题：其他程序不必再先查到 thread id。
 
